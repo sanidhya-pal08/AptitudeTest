@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="AptitudeTest.API/AptitudeTest.API.csproj" />
+  <Project Path="AptitudeTest.Domain/AptitudeTest.Domain.csproj" />
+  <Project Path="AptitudeTest.Infrastructure/AptitudeTest.Infrastructure.csproj" />
+  <Project Path="AptitudeTest.Shared/AptitudeTest.Shared.csproj" />
+  <Project Path="AptitudeTest.UI/AptitudeTest.UI.csproj" />
+</Solution>

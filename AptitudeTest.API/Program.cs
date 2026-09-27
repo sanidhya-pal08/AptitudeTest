@@ -1,0 +1,83 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+
+using AptitudeTest.Infrastructure.Data;
+using AptitudeTest.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+var builder = WebApplication.CreateBuilder(args);
+
+// Add DbContext
+
+
+builder.Services.AddDbContext<AptitudeTestDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("TestConnection")));
+
+// Add Identity
+builder.Services.AddIdentity<User, IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<AptitudeTestDbContext>()
+    .AddDefaultTokenProviders();
+
+// Add services to the container.
+
+builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AptitudeTest.Infrastructure.Profiles.MappingProfile>());
+// Register Application Services
+builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAuthService, AptitudeTest.Infrastructure.Services.AuthService>();
+builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IQuestionService, AptitudeTest.Infrastructure.Services.QuestionService>();
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["Jwt:Issuer"],
+        ValidAudience = builder.Configuration["Jwt:Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]))
+    };
+});
+
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();
+
+var app = builder.Build();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseHttpsRedirection();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+
+// Seed Data
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    await AptitudeTest.Infrastructure.Data.DbInitializer.SeedRolesAndUsersAsync(services);
+}
+app.Run();
+
+
+
+
+
+
+
+
+
+
