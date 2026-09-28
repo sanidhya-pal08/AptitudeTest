@@ -10,6 +10,10 @@ namespace AptitudeTest.Infrastructure.Data
         {
             var roleManager = serviceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
             var userManager = serviceProvider.GetRequiredService<UserManager<User>>();
+            var context = serviceProvider.GetRequiredService<AptitudeTestDbContext>();
+            var tenantService = serviceProvider.GetRequiredService<AptitudeTest.Shared.Interfaces.ITenantService>();
+
+            tenantService.SetTenantId("DefaultTenant");
 
             // 1. Seed Roles
             string[] roles = { "Admin", "Candidate" };
@@ -35,6 +39,8 @@ namespace AptitudeTest.Infrastructure.Data
                 if (result.Succeeded)
                 {
                     await userManager.AddToRoleAsync(adminUser, "Admin");
+                    context.AdminProfiles.Add(new AdminProfile { UserId = adminUser.Id });
+                    await context.SaveChangesAsync();
                 }
             }
 
@@ -52,6 +58,14 @@ namespace AptitudeTest.Infrastructure.Data
                 if (result.Succeeded)
                 {
                     await userManager.AddToRoleAsync(candidateUser, "Candidate");
+                    context.CandidateProfiles.Add(new CandidateProfile 
+                    { 
+                        UserId = candidateUser.Id,
+                        Points = 0,
+                        Accuracy = 0,
+                        Level = 0 
+                    });
+                    await context.SaveChangesAsync();
                 }
             }
         }

@@ -1,7 +1,9 @@
+using AptitudeTest.Shared.Interfaces;
 namespace AptitudeTest.Domain.Entities
 {
-    public class QuestionOption
+    public class QuestionOption : IMustHaveTenant
     {
+        public string TenantId { get; set; } = string.Empty;
         public Guid Id { get; set; }
         public Guid QuestionId { get; set; }
         public Question Question { get; set; }
@@ -9,3 +11,4 @@ namespace AptitudeTest.Domain.Entities
         public int DisplayOrder { get; set; }
     }
 }
+

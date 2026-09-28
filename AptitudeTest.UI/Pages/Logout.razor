@@ -1,0 +1,12 @@
+@page "/logout"
+@using AptitudeTest.UI.Services
+@inject AuthenticationService AuthService
+@inject NavigationManager NavigationManager
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.LogoutAsync();
+        NavigationManager.NavigateTo("/");
+    }
+}

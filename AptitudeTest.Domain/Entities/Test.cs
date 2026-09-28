@@ -1,8 +1,10 @@
+using AptitudeTest.Shared.Interfaces;
 using AptitudeTest.Shared.Enums;
 namespace AptitudeTest.Domain.Entities
 {
-    public class Test
+    public class Test : IMustHaveTenant
     {
+        public string TenantId { get; set; } = string.Empty;
         public Guid Id { get; set; }
         public Guid UserId { get; set; } // owning candidate
         public CandidateProfile Owner { get; set; }
@@ -13,11 +15,17 @@ namespace AptitudeTest.Domain.Entities
         public TestStatus Status { get; set; } // enum: Incomplete, Completed
         public bool NegativeMarkingEnabled { get; set; }
 
+        public Guid CreatedByAdminUserId { get; set; }
+        public string TopicsIncluded { get; set; } = string.Empty; // JSON
+        public string QuestionsPerTopic { get; set; } = string.Empty; // JSON
+        public string DifficultyDistribution { get; set; } = string.Empty; // JSON
+
         public ICollection<TestQuestion> AssignedQuestions { get; set; } = new List<TestQuestion>();
     }
 
 
 }
+
 
 
 

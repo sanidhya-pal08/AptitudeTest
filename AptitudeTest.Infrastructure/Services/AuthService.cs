@@ -15,30 +15,35 @@ namespace AptitudeTest.Infrastructure.Services
     public class AuthService : IAuthService
     {
         private readonly UserManager<User> _userManager;
-        private readonly SignInManager<User> _signInManager;
         private readonly RoleManager<IdentityRole<Guid>> _roleManager;
         private readonly IConfiguration _configuration;
         private readonly IMapper _mapper;
         private readonly AptitudeTestDbContext _context;
+        private readonly ITenantService _tenantService;
 
         public AuthService(
             UserManager<User> userManager,
-            SignInManager<User> signInManager,
             RoleManager<IdentityRole<Guid>> roleManager,
             IConfiguration configuration,
             IMapper mapper,
-            AptitudeTestDbContext context)
+            AptitudeTestDbContext context,
+            ITenantService tenantService)
         {
             _userManager = userManager;
-            _signInManager = signInManager;
             _roleManager = roleManager;
             _configuration = configuration;
             _mapper = mapper;
             _context = context;
+            _tenantService = tenantService;
         }
 
         public async Task<string> RegisterAsync(RegisterRequestDto request)
         {
+            if (string.IsNullOrWhiteSpace(request.TenantId))
+                throw new ArgumentException("TenantId is required to register.");
+                
+            _tenantService.SetTenantId(request.TenantId);
+
             var roleName = string.IsNullOrWhiteSpace(request.Role) ? "Candidate" : request.Role;
             
             // Security constraint: We only allow these two core profiles currently.
@@ -101,23 +106,31 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<LoginResponseDto> LoginAsync(LoginRequestDto request)
         {
+            if (string.IsNullOrWhiteSpace(request.TenantId))
+                throw new ArgumentException("TenantId is required to login.");
+                
+            _tenantService.SetTenantId(request.TenantId);
+
             var user = await _userManager.FindByEmailAsync(request.Email);
             if (user == null)
             {
                 throw new UnauthorizedAccessException("Invalid email or password.");
             }
 
-            var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
-
-            if (result.IsLockedOut)
+            if (await _userManager.IsLockedOutAsync(user))
             {
                 throw new UnauthorizedAccessException("Your account is locked out due to too many failed attempts. Please try again later.");
             }
 
-            if (!result.Succeeded)
+            var result = await _userManager.CheckPasswordAsync(user, request.Password);
+
+            if (!result)
             {
+                await _userManager.AccessFailedAsync(user);
                 throw new UnauthorizedAccessException("Invalid email or password.");
             }
+
+            await _userManager.ResetAccessFailedCountAsync(user);
 
             var roles = await _userManager.GetRolesAsync(user);
             var role = roles.FirstOrDefault() ?? "Candidate";
@@ -134,7 +147,8 @@ namespace AptitudeTest.Infrastructure.Services
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, role)
+                new Claim(ClaimTypes.Role, role),
+                new Claim("tenant_id", user.TenantId ?? string.Empty)
             };
 
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]));

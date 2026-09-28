@@ -8,8 +8,11 @@ namespace AptitudeTest.Infrastructure.Data
 {
     public class AptitudeTestDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     {
-        public AptitudeTestDbContext(DbContextOptions<AptitudeTestDbContext> options) : base(options)
+        private readonly AptitudeTest.Shared.Interfaces.ITenantService _tenantService;
+
+        public AptitudeTestDbContext(DbContextOptions<AptitudeTestDbContext> options, AptitudeTest.Shared.Interfaces.ITenantService tenantService) : base(options)
         {
+            _tenantService = tenantService;
         }
 
         public DbSet<CandidateProfile> CandidateProfiles { get; set; }
@@ -56,6 +59,41 @@ namespace AptitudeTest.Infrastructure.Data
                 .WithMany()
                 .HasForeignKey(tq => tq.QuestionId)
                 .OnDelete(DeleteBehavior.NoAction);
+
+            // Apply Global Query Filters for Multitenancy
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                if (typeof(AptitudeTest.Shared.Interfaces.IMustHaveTenant).IsAssignableFrom(entityType.ClrType))
+                {
+                    var method = typeof(AptitudeTestDbContext).GetMethod(nameof(ApplyTenantFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    method.MakeGenericMethod(entityType.ClrType).Invoke(this, new object[] { modelBuilder });
+                }
+            }
+        }
+
+        private string CurrentTenantId => _tenantService.GetTenantId();
+
+        private void ApplyTenantFilter<T>(ModelBuilder builder) where T : class, AptitudeTest.Shared.Interfaces.IMustHaveTenant
+        {
+            builder.Entity<T>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        }
+
+        public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            foreach (var entry in ChangeTracker.Entries<AptitudeTest.Shared.Interfaces.IMustHaveTenant>().ToList())
+            {
+                switch (entry.State)
+                {
+                    case EntityState.Added:
+                    case EntityState.Modified:
+                        if (string.IsNullOrEmpty(entry.Entity.TenantId))
+                        {
+                            entry.Entity.TenantId = _tenantService.GetTenantId();
+                        }
+                        break;
+                }
+            }
+            return await base.SaveChangesAsync(cancellationToken);
         }
     }
 }

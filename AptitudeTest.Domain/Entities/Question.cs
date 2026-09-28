@@ -1,8 +1,10 @@
+using AptitudeTest.Shared.Interfaces;
 using AptitudeTest.Shared.Enums;
 namespace AptitudeTest.Domain.Entities
 {
-    public class Question
+    public class Question : IMustHaveTenant
     {
+        public string TenantId { get; set; } = string.Empty;
         public Guid Id { get; set; }
         public string Category { get; set; }
         public string SubTopic { get; set; }
@@ -17,6 +19,7 @@ namespace AptitudeTest.Domain.Entities
     }
 
 }
+
 
 
 

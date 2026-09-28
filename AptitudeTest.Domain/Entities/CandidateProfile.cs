@@ -1,8 +1,10 @@
+using AptitudeTest.Shared.Interfaces;
 using AptitudeTest.Shared.Enums;
 namespace AptitudeTest.Domain.Entities
 {
-    public class CandidateProfile
+    public class CandidateProfile : IMustHaveTenant
     {
+        public string TenantId { get; set; } = string.Empty;
         public Guid UserId { get; set; } // PK + FK (logical only — User lives in Auth DB)
 
         public virtual User User { get; set; }
@@ -14,6 +16,7 @@ namespace AptitudeTest.Domain.Entities
     }
 
 }
+
 
 
 

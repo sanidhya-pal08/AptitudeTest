@@ -20,11 +20,21 @@ builder.Services.AddIdentity<User, IdentityRole<Guid>>()
     .AddDefaultTokenProviders();
 
 // Add services to the container.
-
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowBlazorWasm",
+        builder => builder
+            .WithOrigins("http://localhost:5170", "https://localhost:7042")
+            .AllowAnyMethod()
+            .AllowAnyHeader());
+});
 builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AptitudeTest.Infrastructure.Profiles.MappingProfile>());
 // Register Application Services
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAuthService, AptitudeTest.Infrastructure.Services.AuthService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IQuestionService, AptitudeTest.Infrastructure.Services.QuestionService>();
+builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITestService, AptitudeTest.Infrastructure.Services.TestService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITenantService, AptitudeTest.Infrastructure.Services.TenantService>();
 
 builder.Services.AddAuthentication(options =>
 {
@@ -57,6 +67,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseCors("AllowBlazorWasm");
 
 app.UseAuthentication();
 app.UseAuthorization();

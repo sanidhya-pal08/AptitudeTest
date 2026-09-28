@@ -1,0 +1,53 @@
+@page "/login"
+@using AptitudeTest.Shared.DTOs
+@using AptitudeTest.UI.Services
+@inject AuthenticationService AuthService
+@inject NavigationManager NavigationManager
+
+<h3>Login</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<div class="card mt-3">
+    <div class="card-body">
+        <EditForm Model="loginModel" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="mb-3">
+                <label for="email" class="form-label">Email</label>
+                <InputText id="email" class="form-control" @bind-Value="loginModel.Email" />
+            </div>
+
+            <div class="mb-3">
+                <label for="password" class="form-label">Password</label>
+                <InputText type="password" id="password" class="form-control" @bind-Value="loginModel.Password" />
+            </div>
+
+            <button type="submit" class="btn btn-primary">Login</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private LoginRequestDto loginModel = new LoginRequestDto();
+    private string errorMessage;
+
+    private async Task HandleLogin()
+    {
+        errorMessage = "";
+        var result = await AuthService.LoginAsync(loginModel);
+
+        if (result == null)
+        {
+            NavigationManager.NavigateTo("/");
+        }
+        else
+        {
+            errorMessage = result;
+        }
+    }
+}

@@ -1,8 +1,10 @@
+using AptitudeTest.Shared.Interfaces;
 
 namespace AptitudeTest.Domain.Entities
 {
-    public class TestQuestion
+    public class TestQuestion : IMustHaveTenant
     {
+        public string TenantId { get; set; } = string.Empty;
         public Guid Id { get; set; }
         public Guid TestId { get; set; }
         public Test Test { get; set; }
@@ -11,5 +13,6 @@ namespace AptitudeTest.Domain.Entities
         public int DisplayOrder { get; set; }
     }
 }
+
 
 
