@@ -1,15 +1,33 @@
+using System;
 using System.Collections.Generic;
 
 namespace AptitudeTest.Shared.DTOs
 {
     public class DashboardResponseDto
     {
-        public int Points { get; set; }
-        public string Level { get; set; }
-        public decimal Accuracy { get; set; }
+        // Top Widgets
+        public int TotalQuestionsSolved { get; set; }
+        public int EasyPercentage { get; set; }
+        public int MediumPercentage { get; set; }
+        public int HardPercentage { get; set; }
+        
         public decimal AverageScore { get; set; }
-        public int IncompleteTestsCount { get; set; }
-        public int CompletedTestsCount { get; set; }
-        public List<CategoryStatDto> QuestionStatsByCategory { get; set; } = new();
+        public decimal ScoreTrend { get; set; } // e.g. +2.4
+        
+        public int GlobalRankPercentage { get; set; } // e.g. 5
+        public int TotalCandidates { get; set; }
+
+        // Recent Tests
+        public List<RecentTestDto> RecentTests { get; set; } = new();
+    }
+
+    public class RecentTestDto
+    {
+        public Guid TestId { get; set; }
+        public DateTime Date { get; set; }
+        public string Topics { get; set; } = string.Empty;
+        public string DominantDifficulty { get; set; } = string.Empty; // Easy, Medium, Hard
+        public int Score { get; set; }
+        public TimeSpan? TimeTaken { get; set; }
     }
 }

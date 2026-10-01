@@ -1,7 +1,109 @@
-﻿@page "/"
+@page "/"
+@layout EmptyLayout
+@using AptitudeTest.UI.Services
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
 
-<PageTitle>Home</PageTitle>
+<PageTitle>EduAptitude - Welcome</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="min-h-screen bg-brand-50 flex flex-col font-sans text-slate-800">
+    
+    <!-- Top Navigation -->
+    <header class="w-full py-6 px-8 md:px-16 flex justify-between items-center bg-white shadow-sm relative z-10">
+        <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 bg-brand text-white rounded-full flex items-center justify-center shadow-md">
+                <i class="ph ph-graduation-cap text-xl"></i>
+            </div>
+            <span class="text-xl font-bold text-slate-800">EduAptitude</span>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+            @if (isAuthenticated)
+            {
+                <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="text-sm font-semibold text-brand hover:text-brand-dark transition-colors">
+                    Go to Dashboard
+                </button>
+                <button @onclick='() => NavigationManager.NavigateTo("/logout")' class="text-sm font-semibold text-slate-500 hover:text-red-500 transition-colors ml-4">
+                    Sign Out
+                </button>
+            }
+            else
+            {
+                <button @onclick='() => NavigationManager.NavigateTo("/login")' class="text-sm font-semibold text-slate-600 hover:text-brand transition-colors">
+                    Sign In
+                </button>
+                <button @onclick='() => NavigationManager.NavigateTo("/login")' class="bg-brand hover:bg-brand-dark text-white px-5 py-2.5 rounded-lg text-sm font-medium shadow-sm transition-colors">
+                    Get Started
+                </button>
+            }
+        </div>
+    </header>
 
-Welcome to your new app.
+    <!-- Hero Section -->
+    <main class="flex-1 flex flex-col items-center justify-center text-center px-4 py-20 relative overflow-hidden">
+        
+        <!-- Decorative background elements -->
+        <div class="absolute top-20 left-10 w-72 h-72 bg-brand opacity-5 rounded-full blur-3xl"></div>
+        <div class="absolute bottom-10 right-10 w-96 h-96 bg-status-medium opacity-5 rounded-full blur-3xl"></div>
+        
+        <div class="relative z-10 max-w-4xl mx-auto">
+            
+            <h1 class="text-5xl md:text-6xl font-extrabold text-slate-800 tracking-tight leading-tight mb-6 mt-8">
+                Master your next <br class="hidden md:block"/>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand to-brand-dark">academic assessment.</span>
+            </h1>
+            
+            <p class="text-lg md:text-xl text-slate-500 mb-10 max-w-2xl mx-auto">
+                EduAptitude generates dynamic, personalized practice tests to help you track your progress, identify weaknesses, and rank globally against top candidates.
+            </p>
+            
+            <div class="flex flex-col sm:flex-row items-center justify-center space-y-4 sm:space-y-0 sm:space-x-4">
+                <button @onclick='() => NavigationManager.NavigateTo(isAuthenticated ? "/dashboard" : "/login")' class="w-full sm:w-auto bg-brand hover:bg-brand-dark text-white px-8 py-3.5 rounded-xl text-base font-semibold shadow-lg shadow-brand/30 transition-all hover:-translate-y-0.5 flex items-center justify-center space-x-2">
+                    <span>@(isAuthenticated ? "Continue to Dashboard" : "Start Practicing Now")</span>
+                    <i class="ph ph-arrow-right font-bold"></i>
+                </button>
+                <button class="w-full sm:w-auto bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-8 py-3.5 rounded-xl text-base font-semibold shadow-sm transition-colors flex items-center justify-center space-x-2">
+                    <i class="ph ph-buildings text-lg"></i>
+                    <span>For Institutions</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Features Quick Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-24 relative z-10 max-w-5xl mx-auto">
+            <div class="bg-white/60 backdrop-blur-sm p-6 rounded-2xl border border-white shadow-sm text-left">
+                <div class="w-10 h-10 bg-status-easy/10 text-status-easy rounded-lg flex items-center justify-center mb-4">
+                    <i class="ph ph-target text-xl font-bold"></i>
+                </div>
+                <h3 class="font-bold text-slate-800 mb-2">Dynamic Generation</h3>
+                <p class="text-sm text-slate-500">Tests are custom-generated based on your past performance and difficulty preferences.</p>
+            </div>
+            
+            <div class="bg-white/60 backdrop-blur-sm p-6 rounded-2xl border border-white shadow-sm text-left">
+                <div class="w-10 h-10 bg-brand/10 text-brand rounded-lg flex items-center justify-center mb-4">
+                    <i class="ph ph-chart-line-up text-xl font-bold"></i>
+                </div>
+                <h3 class="font-bold text-slate-800 mb-2">Detailed Analytics</h3>
+                <p class="text-sm text-slate-500">Track your average scores, accuracy percentages, and category-specific progress over time.</p>
+            </div>
+            
+            <div class="bg-white/60 backdrop-blur-sm p-6 rounded-2xl border border-white shadow-sm text-left">
+                <div class="w-10 h-10 bg-status-medium/10 text-status-medium rounded-lg flex items-center justify-center mb-4">
+                    <i class="ph ph-globe text-xl font-bold"></i>
+                </div>
+                <h3 class="font-bold text-slate-800 mb-2">Global Leaderboards</h3>
+                <p class="text-sm text-slate-500">See how you stack up against tens of thousands of other candidates worldwide.</p>
+            </div>
+        </div>
+    </main>
+</div>
+
+@code {
+    private bool isAuthenticated = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
+    }
+}

@@ -1,16 +1,28 @@
-﻿@inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+@inherits LayoutComponentBase
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+<div class="flex h-screen w-full bg-white font-sans text-slate-800 overflow-hidden selection:bg-brand selection:text-white">
+    <!-- Sidebar Component -->
+    <NavMenu />
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col h-screen overflow-y-auto relative bg-[#fdfdff]">
+        
+        <!-- Top Nav / Avatar Area (Optional depending on screen) -->
+        <div class="w-full h-16 flex items-center justify-end px-8">
+            <!-- Small Avatar top right -->
+            <AuthorizeView>
+                <Authorized>
+                    <img src="https://ui-avatars.com/api/?name=User&background=random" class="w-8 h-8 rounded-full border border-gray-200" alt="Avatar" />
+                </Authorized>
+            </AuthorizeView>
         </div>
 
-        <article class="content px-4">
+        <!-- Rendered Page Content -->
+        <article class="px-10 pb-12 pt-2 max-w-7xl mx-auto w-full">
             @Body
         </article>
+
     </main>
 </div>
+
+

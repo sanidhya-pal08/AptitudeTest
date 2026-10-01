@@ -1,55 +1,83 @@
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">AptitudeTest.UI</a>
-        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
+@inject AuthenticationStateProvider AuthStateProvider
+@using System.Security.Claims
+
+<div class="w-64 h-screen flex flex-col bg-brand-sidebar border-r border-gray-100 flex-shrink-0">
+    <!-- User Profile Area -->
+    <div class="p-6 flex items-center space-x-3 mt-4">
+        <img src="https://ui-avatars.com/api/?name=User&background=random" class="w-12 h-12 rounded-full shadow-sm" alt="Profile" />
+        <div>
+            <h3 class="text-sm font-bold text-brand-dark">@userName</h3>
+            <p class="text-xs text-gray-500 mt-1">@roleMember • @levelText</p>
+        </div>
+    </div>
+
+    <!-- Navigation Links -->
+    <nav class="flex-1 px-4 space-y-2 mt-4 font-medium text-gray-600">
+        <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="" Match="NavLinkMatch.All" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+            <i class="ph ph-house text-xl"></i>
+            <span>Home</span>
+        </NavLink>
+        
+        <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="dashboard" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+            <i class="ph ph-squares-four text-xl"></i>
+            <span>Dashboard</span>
+        </NavLink>
+
+        <AuthorizeView Roles="Admin">
+            <Authorized>
+                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                    <i class="ph ph-shield-check text-xl"></i>
+                    <span>Admin Panels</span>
+                </NavLink>
+            </Authorized>
+        </AuthorizeView>
+
+        <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="settings" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+            <i class="ph ph-gear text-xl"></i>
+            <span>Settings</span>
+        </NavLink>
+    </nav>
+    
+    <!-- Logout / Bottom Section -->
+    <div class="p-4 mb-4">
+        <AuthorizeView>
+            <Authorized>
+                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-red-50 text-red-500 transition-colors cursor-pointer" href="logout">
+                    <i class="ph ph-sign-out text-xl"></i>
+                    <span>Sign Out</span>
+                </NavLink>
+            </Authorized>
+            <NotAuthorized>
+                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 text-brand transition-colors" href="login">
+                    <i class="ph ph-sign-in text-xl"></i>
+                    <span>Sign In</span>
+                </NavLink>
+            </NotAuthorized>
+        </AuthorizeView>
     </div>
 </div>
 
-<div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
-    <nav class="nav flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
-            </NavLink>
-        </div>
-        <AuthorizeView>
-            <Authorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="logout">
-                        <span class="bi bi-arrow-bar-right-nav-menu" aria-hidden="true"></span> Logout (@context.User.Identity.Name)
-                    </NavLink>
-                </div>
-            </Authorized>
-            <NotAuthorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="login">
-                        <span class="bi bi-person-nav-menu" aria-hidden="true"></span> Login
-                    </NavLink>
-                </div>
-            </NotAuthorized>
-        </AuthorizeView>
-    </nav>
-</div>
-
 @code {
-    private bool collapseNavMenu = true;
+    private string userName = "Guest User";
+    private string roleMember = "Standard";
+    private string levelText = "Level 1";
 
-    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
-
-    private void ToggleNavMenu()
+    protected override async Task OnInitializedAsync()
     {
-        collapseNavMenu = !collapseNavMenu;
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity != null && user.Identity.IsAuthenticated)
+        {
+            userName = user.Identity.Name ?? "User";
+            if (user.IsInRole("Admin"))
+            {
+                roleMember = "Admin Member";
+            }
+            else
+            {
+                roleMember = "Pro Member";
+            }
+        }
     }
 }

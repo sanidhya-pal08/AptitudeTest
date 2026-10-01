@@ -33,6 +33,7 @@ builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AptitudeTest.Infrastructure
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAuthService, AptitudeTest.Infrastructure.Services.AuthService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IQuestionService, AptitudeTest.Infrastructure.Services.QuestionService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITestService, AptitudeTest.Infrastructure.Services.TestService>();
+builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IDashboardService, AptitudeTest.Infrastructure.Services.DashboardService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITenantService, AptitudeTest.Infrastructure.Services.TenantService>();
 
