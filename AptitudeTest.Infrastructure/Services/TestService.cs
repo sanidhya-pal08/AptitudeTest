@@ -122,7 +122,7 @@ namespace AptitudeTest.Infrastructure.Services
                     NegativeMarkingEnabled = request.NegativeMarkingEnabled,
                     Status = TestStatus.Incomplete,
                     TopicsIncluded = JsonSerializer.Serialize(request.Topics),
-                    QuestionsPerTopic = "{}", // We can leave this empty or compute it
+                    QuestionsPerTopic = "{}",
                     DifficultyDistribution = JsonSerializer.Serialize(new { Easy = request.EasyCount, Medium = request.MediumCount, Hard = request.HardCount })
                 };
 

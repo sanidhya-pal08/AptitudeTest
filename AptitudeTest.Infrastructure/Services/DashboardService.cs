@@ -19,12 +19,11 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<DashboardResponseDto> GetCandidateDashboardAsync(Guid candidateUserId)
         {
-            // For now, we will return some mock calculated data mixed with real DB queries
-            // as we don't have all the historical score tracking implemented yet.
+           
             
             var completedTests = await _context.Tests
                 .Where(t => t.UserId == candidateUserId && t.Status == AptitudeTest.Shared.Enums.TestStatus.Completed)
-                .OrderByDescending(t => t.Id) // Ideally by a DateCompleted field, but using Id for now
+                .OrderByDescending(t => t.Id)
                 .Take(5)
                 .ToListAsync();
 

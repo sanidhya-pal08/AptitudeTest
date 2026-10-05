@@ -2,7 +2,7 @@ using AptitudeTest.Domain.Entities;
 using AptitudeTest.Shared.DTOs;
 using AutoMapper;
 
-namespace AptitudeTest.Infrastructure.Profiles
+namespace AptitudeTest.API.Controllers
 {
     public class MappingProfile : Profile
     {

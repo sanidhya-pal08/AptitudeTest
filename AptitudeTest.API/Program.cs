@@ -28,12 +28,13 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod()
             .AllowAnyHeader());
 });
-builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AptitudeTest.Infrastructure.Profiles.MappingProfile>());
+builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AptitudeTest.API.Controllers.MappingProfile>());
 // Register Application Services
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAuthService, AptitudeTest.Infrastructure.Services.AuthService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IQuestionService, AptitudeTest.Infrastructure.Services.QuestionService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITestService, AptitudeTest.Infrastructure.Services.TestService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IDashboardService, AptitudeTest.Infrastructure.Services.DashboardService>();
+builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAdminService, AptitudeTest.Infrastructure.Services.AdminService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITenantService, AptitudeTest.Infrastructure.Services.TenantService>();
 

@@ -1,0 +1,217 @@
+@page "/admin/create-test"
+@using AptitudeTest.Shared.DTOs
+@using System.Net.Http.Json
+@inject HttpClient Http
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Assign New Test - EduAptitude</PageTitle>
+
+<div class="max-w-3xl mx-auto py-8">
+    <div class="mb-8">
+        <h1 class="text-2xl font-bold text-slate-800">Assign New Test</h1>
+        <p class="text-slate-500 mt-1">Configure a custom practice assessment and assign it to candidates.</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="flex items-center justify-center h-32">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-6">
+            
+            <!-- Target Candidate -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                <div class="flex items-center space-x-2 text-slate-800 mb-4 font-semibold">
+                    <i class="ph ph-user text-brand text-xl"></i>
+                    <h2>1. Target Candidate</h2>
+                </div>
+                
+                <label class="block text-sm font-medium text-slate-700 mb-2">Select Candidate</label>
+                <select @bind="selectedCandidateId" class="w-full border-slate-200 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand-200 focus:ring-opacity-50 text-sm py-2.5">
+                    <option value="">-- Choose a candidate --</option>
+                    @foreach (var c in candidates)
+                    {
+                        <option value="@c.UserId">@c.Email (Level: @c.Level)</option>
+                    }
+                </select>
+            </div>
+
+            <!-- Curriculum / Topics -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                <div class="flex items-center space-x-2 text-slate-800 mb-4 font-semibold">
+                    <i class="ph ph-books text-brand text-xl"></i>
+                    <h2>2. Curriculum (Topics)</h2>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-3">
+                    @foreach (var topic in availableTopics)
+                    {
+                        <label class="flex items-center space-x-3 p-3 border border-slate-100 rounded-lg hover:bg-slate-50 cursor-pointer transition-colors">
+                            <input type="checkbox" checked="@selectedTopics.Contains(topic)" @onchange="@(e => ToggleTopic(topic, e.Value))" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                            <span class="text-sm font-medium text-slate-700">@topic</span>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <!-- Configuration -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+                <div class="flex items-center space-x-2 text-slate-800 mb-4 font-semibold">
+                    <i class="ph ph-sliders-horizontal text-brand text-xl"></i>
+                    <h2>3. Test Configuration</h2>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-2">Total Questions (10-100)</label>
+                        <input type="number" @bind="request.TotalQuestions" min="10" max="100" class="w-full border-slate-200 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand-200 focus:ring-opacity-50 text-sm py-2.5" />
+                    </div>
+                    <div class="flex items-center h-full pt-6">
+                        <label class="flex items-center space-x-3 cursor-pointer">
+                            <input type="checkbox" @bind="request.NegativeMarkingEnabled" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                            <span class="text-sm font-medium text-slate-700">Enable Negative Marking</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100">
+                    <label class="block text-sm font-medium text-slate-700 mb-4">Difficulty Distribution</label>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div>
+                            <span class="block text-xs text-status-easy font-semibold mb-1">Easy</span>
+                            <input type="number" @bind="request.EasyCount" min="0" class="w-full border-slate-200 rounded-lg shadow-sm text-sm" />
+                        </div>
+                        <div>
+                            <span class="block text-xs text-status-medium font-semibold mb-1">Medium</span>
+                            <input type="number" @bind="request.MediumCount" min="0" class="w-full border-slate-200 rounded-lg shadow-sm text-sm" />
+                        </div>
+                        <div>
+                            <span class="block text-xs text-status-hard font-semibold mb-1">Hard</span>
+                            <input type="number" @bind="request.HardCount" min="0" class="w-full border-slate-200 rounded-lg shadow-sm text-sm" />
+                        </div>
+                    </div>
+                    
+                    <div class="mt-3 text-right">
+                        @if (request.EasyCount + request.MediumCount + request.HardCount == request.TotalQuestions)
+                        {
+                            <span class="text-xs font-semibold text-status-easy"><i class="ph ph-check-circle"></i> Perfectly allocated</span>
+                        }
+                        else
+                        {
+                            <span class="text-xs font-semibold text-status-hard"><i class="ph ph-warning"></i> Counts must add up to @request.TotalQuestions</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action -->
+            <div class="flex justify-end pt-4">
+                <button @onclick="AssignTest" disabled="@(!IsValid())" class="bg-brand hover:bg-brand-dark disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-8 py-3 rounded-xl font-semibold shadow-md transition-colors flex items-center space-x-2">
+                    <i class="ph ph-paper-plane-tilt"></i>
+                    <span>Generate & Assign Test</span>
+                </button>
+            </div>
+            
+            @if (!string.IsNullOrEmpty(statusMessage))
+            {
+                <div class="mt-4 p-4 rounded-lg @(isError ? "bg-red-50 text-red-700 border border-red-100" : "bg-green-50 text-green-700 border border-green-100")">
+                    @statusMessage
+                </div>
+            }
+
+        </div>
+    }
+</div>
+
+@code {
+    private bool isLoading = true;
+    private List<CandidateSummaryDto> candidates = new();
+    private string selectedCandidateId = "";
+    
+    private CreateTestRequestDto request = new CreateTestRequestDto 
+    { 
+        TotalQuestions = 20,
+        EasyCount = 10,
+        MediumCount = 5,
+        HardCount = 5
+    };
+    
+    private List<string> availableTopics = new() { "Percentages", "Algebra", "Data Interpretation", "Logical Reasoning", "Grammar" };
+    private List<string> selectedTopics = new();
+
+    private string statusMessage = "";
+    private bool isError = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            candidates = await Http.GetFromJsonAsync<List<CandidateSummaryDto>>("api/Admin/Candidates") ?? new();
+        }
+        catch
+        {
+            // Fallback for development if API not ready
+            candidates.Add(new CandidateSummaryDto { UserId = Guid.NewGuid(), Email = "user@test.com", Level = "Beginner" });
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleTopic(string topic, object checkedValue)
+    {
+        if ((bool)checkedValue)
+        {
+            if (!selectedTopics.Contains(topic)) selectedTopics.Add(topic);
+        }
+        else
+        {
+            selectedTopics.Remove(topic);
+        }
+    }
+
+    private bool IsValid()
+    {
+        return !string.IsNullOrEmpty(selectedCandidateId) &&
+               selectedTopics.Any() &&
+               request.TotalQuestions >= 10 &&
+               request.TotalQuestions <= 100 &&
+               (request.EasyCount + request.MediumCount + request.HardCount == request.TotalQuestions);
+    }
+
+    private async Task AssignTest()
+    {
+        if (!IsValid()) return;
+        
+        statusMessage = "Generating test...";
+        isError = false;
+        
+        request.CandidateUserIds = new List<Guid> { Guid.Parse(selectedCandidateId) };
+        request.Topics = selectedTopics.ToList();
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/Test/Assign", request);
+            if (response.IsSuccessStatusCode)
+            {
+                statusMessage = "Test successfully generated and assigned!";
+                isError = false;
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                statusMessage = $"Failed to assign test: {error}";
+                isError = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"An error occurred: {ex.Message}";
+            isError = true;
+        }
+    }
+}

@@ -20,7 +20,7 @@ else
             <h1 class="text-2xl font-bold text-slate-800">Welcome back, Candidate</h1>
             <p class="text-slate-500 mt-1">Here's a summary of your academic progress.</p>
         </div>
-        <button class="bg-brand hover:bg-brand-dark text-white px-5 py-2.5 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center space-x-2">
+        <button @onclick="OpenStartModal" class="bg-brand hover:bg-brand-dark text-white px-5 py-2.5 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center space-x-2 animate-bounce hover:animate-none">
             <i class="ph ph-play-circle text-lg"></i>
             <span>Resume Pending Test</span>
         </button>
@@ -173,10 +173,33 @@ else
             </div>
         </div>
     </div>
+    
+    <AptitudeTest.UI.Components.AssessmentStartModal 
+        IsVisible="showStartModal" 
+        TestDetails="pendingTestMock" 
+        OnClose="CloseStartModal" 
+        OnStart="StartAssessment" />
 }
 
 @code {
     private DashboardResponseDto? dashboardData;
+    private bool showStartModal = false;
+    private RecentTestDto pendingTestMock = new RecentTestDto 
+    { 
+        TestId = Guid.NewGuid(), 
+        Topics = "Logical Reasoning, Data Interpretation, Percentages", 
+        DominantDifficulty = "Medium" 
+    };
+
+    private void OpenStartModal() => showStartModal = true;
+    private void CloseStartModal() => showStartModal = false;
+    
+    private void StartAssessment(Guid testId)
+    {
+        // We will navigate to the actual test taking page here in the future
+        Console.WriteLine($"Starting test {testId}");
+        showStartModal = false;
+    }
 
     protected override async Task OnInitializedAsync()
     {
