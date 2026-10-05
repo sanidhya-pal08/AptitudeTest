@@ -162,7 +162,7 @@ else
         
         <!-- Pagination Footer -->
         <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-white">
-            <span class="text-xs text-slate-400">Showing 1 to @(Math.Min(4, dashboardData.RecentTests.Count)) of 42 entries</span>
+            <span class="text-xs text-slate-400">Showing 1 to @(Math.Min(4, dashboardData.RecentTests.Count)) of @dashboardData.RecentTests.Count entries</span>
             <div class="flex space-x-1">
                 <button class="w-8 h-8 flex items-center justify-center rounded border border-slate-200 text-slate-400 hover:bg-slate-50"><i class="ph ph-caret-left"></i></button>
                 <button class="w-8 h-8 flex items-center justify-center rounded bg-brand text-white font-medium text-sm shadow-sm">1</button>
@@ -206,19 +206,6 @@ else
         try 
         {
             dashboardData = await Http.GetFromJsonAsync<DashboardResponseDto>("api/Dashboard/me");
-            
-            // If API fails or user has 0 tests, we add some mock data just to ensure 
-            // the UI looks exactly like the image for demonstration purposes if DB is empty
-            if (dashboardData != null && dashboardData.RecentTests.Count == 0)
-            {
-                dashboardData.RecentTests = new List<RecentTestDto>
-                {
-                    new RecentTestDto { Date = new DateTime(2023, 10, 24), Topics = "Advanced Calculus & Linear Algebra", DominantDifficulty = "Hard", Score = 82, TimeTaken = TimeSpan.Parse("00:45:12") },
-                    new RecentTestDto { Date = new DateTime(2023, 10, 21), Topics = "Data Structures Fundamentals", DominantDifficulty = "Medium", Score = 95, TimeTaken = TimeSpan.Parse("00:32:05") },
-                    new RecentTestDto { Date = new DateTime(2023, 10, 18), Topics = "Basic Probability", DominantDifficulty = "Easy", Score = 100, TimeTaken = TimeSpan.Parse("00:15:30") },
-                    new RecentTestDto { Date = new DateTime(2023, 10, 15), Topics = "Organic Chemistry Set 1", DominantDifficulty = "Medium", Score = 78, TimeTaken = TimeSpan.Parse("00:50:00") }
-                };
-            }
         }
         catch (Exception ex)
         {
