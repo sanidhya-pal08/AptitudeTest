@@ -7,5 +7,6 @@ namespace AptitudeTest.Shared.DTOs
         public Guid UserId { get; set; }
         public string Email { get; set; } = string.Empty;
         public string Level { get; set; } = string.Empty;
+        public string TenantId { get; set; } = string.Empty;
     }
 }

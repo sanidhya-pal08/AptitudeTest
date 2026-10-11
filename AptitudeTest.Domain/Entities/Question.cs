@@ -10,7 +10,7 @@ namespace AptitudeTest.Domain.Entities
         public string SubTopic { get; set; }
         public Difficulty Difficulty { get; set; }
         public string QuestionText { get; set; }
-        public string? ImageUrl { get; set; }
+        public List<string> ImageUrls { get; set; } = new();
         public Guid? CorrectAnswerId { get; set; } // FK to QuestionOption
         public string? Explanation { get; set; }
         public QuestionStatus Status { get; set; }  

@@ -10,7 +10,7 @@ namespace AptitudeTest.Shared.DTOs
         public string SubTopic { get; set; }
         public string Difficulty { get; set; }
         public string QuestionText { get; set; }
-        public string? ImageUrl { get; set; }
+        public List<string> ImageUrls { get; set; } = new();
         public List<QuestionOptionDto> Options { get; set; } = new();
         public Guid? CorrectAnswerId { get; set; }
         public string? Explanation { get; set; }

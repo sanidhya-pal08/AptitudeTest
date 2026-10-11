@@ -1,0 +1,332 @@
+@page "/test/{TestId:guid}"
+@layout AptitudeTest.UI.Layout.EmptyLayout
+@using AptitudeTest.Shared.DTOs
+@using System.Threading
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+
+<PageTitle>Take Test</PageTitle>
+
+@if (isLoading)
+{
+    <div class="h-screen flex items-center justify-center bg-slate-50">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-brand"></div>
+    </div>
+}
+else if (isSubmitted && result != null)
+{
+    <div class="h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div class="bg-white max-w-lg w-full rounded-2xl shadow-xl overflow-hidden">
+            <div class="bg-brand text-white p-8 text-center">
+                <i class="ph ph-check-circle text-6xl mb-4"></i>
+                <h2 class="text-3xl font-bold">Test Completed!</h2>
+            </div>
+            <div class="p-8 space-y-6">
+                <div class="flex justify-between items-center py-3 border-b border-slate-100">
+                    <span class="text-slate-500">Total Questions</span>
+                    <span class="font-bold text-slate-800">@result.TotalQuestions</span>
+                </div>
+                <div class="flex justify-between items-center py-3 border-b border-slate-100">
+                    <span class="text-slate-500">Correct Answers</span>
+                    <span class="font-bold text-emerald-600">@result.CorrectAnswers</span>
+                </div>
+                <div class="flex justify-between items-center py-3 border-b border-slate-100">
+                    <span class="text-slate-500">Accuracy</span>
+                    <span class="font-bold text-brand">@result.Percentage.ToString("0.0")%</span>
+                </div>
+                <div class="flex justify-between items-center py-3 border-b border-slate-100">
+                    <span class="text-slate-500">Points Earned</span>
+                    <span class="font-bold text-amber-500 flex items-center"><i class="ph ph-star-fill mr-1"></i> +@result.PointsEarned</span>
+                </div>
+                <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="w-full mt-6 bg-brand hover:bg-brand-dark text-white font-bold py-3 rounded-xl transition-colors">
+                    Return to Dashboard
+                </button>
+            </div>
+        </div>
+    </div>
+}
+else if (testData != null && currentQuestion != null)
+{
+    <div class="w-full h-screen bg-slate-50 flex flex-col font-sans overflow-hidden">
+        <!-- Top Navigation Bar -->
+        <header class="w-full bg-white h-16 border-b border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-50">
+            <div class="flex items-center space-x-4">
+                <button class="text-slate-400 hover:text-brand transition-colors"><i class="ph ph-list text-2xl"></i></button>
+                <div class="text-2xl font-bold text-brand tracking-tight">EduAptitude</div>
+            </div>
+            
+            <div class="flex flex-1 max-w-2xl mx-8 items-center space-x-6">
+                <div class="flex items-center text-slate-600 font-semibold space-x-2 w-32">
+                    <i class="ph ph-timer text-xl"></i>
+                    <span>@timeElapsed.ToString("mm\\:ss")</span>
+                </div>
+                <div class="flex-1 flex items-center space-x-4">
+                    <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                        <div class="h-full bg-brand rounded-full transition-all duration-300" style="width: @((answers.Count * 100) / testData.NumberOfQuestions)%"></div>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-500 whitespace-nowrap">Q @(currentIndex + 1) of @testData.NumberOfQuestions</span>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-4">
+                <button @onclick="SubmitTest" disabled="@isSubmitting" class="px-4 py-2 text-sm font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50">
+                    @if (isSubmitting)
+                    {
+                        <span>Saving...</span>
+                    }
+                    else
+                    {
+                        <span>Save & Exit</span>
+                    }
+                </button>
+                <div class="w-10 h-10 bg-brand text-white rounded-full flex items-center justify-center font-bold text-sm shadow-sm">U</div>
+            </div>
+        </header>
+
+        <!-- Main Content Layout -->
+        <main class="w-full flex-1 flex overflow-hidden">
+            <!-- Left Side: Question Area & Footer -->
+            <div class="flex-1 flex flex-col min-w-0 bg-slate-50 h-full">
+                <div class="flex-1 overflow-y-auto p-8">
+                    <div class="w-full max-w-4xl mx-auto">
+                        <div class="flex justify-between items-start mb-2">
+                            <h1 class="text-3xl font-bold text-slate-900">@(currentQuestionTopic ?? "Quantitative Aptitude")</h1>
+                            <span class="px-3 py-1 border border-red-200 text-red-600 bg-red-50 rounded-full text-xs font-bold tracking-wide">@currentQuestion.Difficulty</span>
+                        </div>
+                        <p class="text-slate-500 mb-8">@(currentQuestionSubTopic ?? "Data Interpretation & Analysis")</p>
+
+                        <!-- Question Card -->
+                        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mb-6">
+                            <p class="text-lg text-slate-800 leading-relaxed mb-6">
+                                <span class="font-bold">Question @(currentIndex + 1):</span> @currentQuestion.QuestionText
+                            </p>
+
+                            @if (currentQuestion.ImageUrls != null && currentQuestion.ImageUrls.Any())
+                            {
+                                <div class="mb-6 relative group rounded-xl overflow-hidden border border-slate-100">
+                                    <img src="@currentQuestion.ImageUrls.First()" class="w-full h-auto" alt="Question Diagram" />
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Options -->
+                        <div class="space-y-3">
+                            @{
+                                string[] labels = new[] { "A", "B", "C", "D", "E", "F" };
+                                int optIdx = 0;
+                                var isSelectedId = answers.ContainsKey(currentQuestion.QuestionId) ? answers[currentQuestion.QuestionId] : (Guid?)null;
+
+                                foreach (var opt in currentQuestion.Options)
+                                {
+                                    bool selected = isSelectedId == opt.Id;
+                                    string label = optIdx < labels.Length ? labels[optIdx] : (optIdx + 1).ToString();
+                                    
+                                    <div @onclick="() => SelectOption(currentQuestion.QuestionId, opt.Id)" 
+                                         class="cursor-pointer flex items-center p-4 rounded-xl border transition-all duration-200 @(selected ? "border-brand bg-brand/5 ring-1 ring-brand/20" : "border-slate-200 hover:border-slate-300 bg-white")">
+                                        
+                                        <div class="mr-4 flex-shrink-0">
+                                            @if (selected)
+                                            {
+                                                <div class="w-5 h-5 rounded-full border-2 border-brand flex items-center justify-center">
+                                                    <div class="w-2.5 h-2.5 rounded-full bg-brand"></div>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="w-5 h-5 rounded-full border-2 border-slate-300"></div>
+                                            }
+                                        </div>
+                                        
+                                        <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm mr-4 flex-shrink-0 @(selected ? "bg-brand text-white" : "bg-slate-100 text-slate-500")">
+                                            @label
+                                        </div>
+                                        
+                                        <div class="text-slate-700 font-medium">
+                                            @opt.OptionText
+                                        </div>
+                                    </div>
+                                    optIdx++;
+                                }
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Navigation Bar (Fixed within left pane) -->
+                <footer class="w-full bg-white h-20 border-t border-slate-200 flex items-center justify-between px-8 flex-shrink-0">
+                    <button @onclick="PreviousQuestion" disabled="@(currentIndex == 0)" class="px-6 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 transition-colors flex items-center space-x-2 disabled:opacity-50 disabled:hover:bg-white">
+                        <i class="ph ph-caret-left"></i>
+                        <span>Previous</span>
+                    </button>
+                    
+                    @if (currentIndex < testData.Questions.Count - 1)
+                    {
+                        <button @onclick="NextQuestion" class="px-8 py-2.5 rounded-lg bg-brand hover:bg-brand-dark text-white font-medium transition-colors flex items-center space-x-2 shadow-sm">
+                            <span>Next</span>
+                            <i class="ph ph-caret-right"></i>
+                        </button>
+                    }
+                    else
+                    {
+                        <button @onclick="SubmitTest" disabled="@isSubmitting" class="px-8 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition-colors flex items-center space-x-2 shadow-sm disabled:opacity-50">
+                            @if(isSubmitting) { <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div> }
+                            <span>Submit Exam</span>
+                            <i class="ph ph-check-circle"></i>
+                        </button>
+                    }
+                </footer>
+            </div>
+
+            <!-- Right Side: Navigator Area -->
+            <div class="w-80 h-full bg-white border-l border-slate-200 flex-shrink-0 flex flex-col z-10 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)]">
+                <div class="p-6 border-b border-slate-100">
+                    <h3 class="font-bold text-slate-800 mb-4">Question Navigator</h3>
+                    <div class="flex items-center space-x-4 text-xs font-medium text-slate-500">
+                        <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-brand mr-1.5"></div> Answered</div>
+                        <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full border border-slate-300 bg-white mr-1.5"></div> Unanswered</div>
+                    </div>
+                    <div class="flex items-center mt-2 text-xs font-medium text-slate-500">
+                        <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full border-2 border-brand bg-white mr-1.5"></div> Current</div>
+                    </div>
+                </div>
+                <div class="p-6 overflow-y-auto flex-1">
+                    <div class="grid grid-cols-4 gap-3">
+                        @for (int i = 0; i < testData.Questions.Count; i++)
+                        {
+                            var q = testData.Questions[i];
+                            bool isCurrent = i == currentIndex;
+                            bool isAnswered = answers.ContainsKey(q.QuestionId);
+                            int localIndex = i;
+                            
+                            string btnClass = "w-12 h-12 flex items-center justify-center text-sm font-bold rounded-lg transition-all " + 
+                                (isCurrent ? "border-2 border-brand text-brand shadow-sm " : 
+                                 isAnswered ? "bg-brand text-white border border-brand " : 
+                                 "bg-white border border-slate-200 text-slate-600 hover:border-slate-300 " );
+
+                            <button @onclick="() => NavigateTo(localIndex)" class="@btnClass">
+                                @(i + 1)
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+}
+else
+{
+    <div class="h-screen flex items-center justify-center text-red-500 font-medium bg-slate-50">Error loading test.</div>
+}
+
+@code {
+    [Parameter]
+    public Guid TestId { get; set; }
+
+    private TestResponseDto? testData;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private bool isSubmitted = false;
+    private TestResultDto? result;
+    
+    private int currentIndex = 0;
+    private TestQuestionDto? currentQuestion => testData?.Questions?.ElementAtOrDefault(currentIndex);
+
+    private string currentQuestionTopic => testData?.Topics ?? "Quantitative Aptitude";
+    private string currentQuestionSubTopic = "Assessment";
+
+    // QuestionId -> SelectedOptionId
+    private Dictionary<Guid, Guid> answers = new();
+
+    private Timer? timer;
+    private TimeSpan timeElapsed = TimeSpan.Zero;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            testData = await Http.GetFromJsonAsync<TestResponseDto>($"api/Test/{TestId}");
+            if (testData != null && testData.Questions.Any())
+            {
+                timer = new Timer(OnTimerTick, null, 1000, 1000);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading test: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OnTimerTick(object? state)
+    {
+        timeElapsed = timeElapsed.Add(TimeSpan.FromSeconds(1));
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void SelectOption(Guid questionId, Guid optionId)
+    {
+        if (answers.ContainsKey(questionId) && answers[questionId] == optionId)
+        {
+            answers.Remove(questionId); // Allow unselecting
+        }
+        else
+        {
+            answers[questionId] = optionId;
+        }
+    }
+    
+    private void NavigateTo(int index)
+    {
+        if (index >= 0 && index < (testData?.Questions.Count ?? 0))
+        {
+            currentIndex = index;
+        }
+    }
+
+    private void PreviousQuestion() => NavigateTo(currentIndex - 1);
+    private void NextQuestion() => NavigateTo(currentIndex + 1);
+
+    private async Task SubmitTest()
+    {
+        isSubmitting = true;
+        try
+        {
+            timer?.Dispose();
+            
+            var request = new SubmitTestRequestDto
+            {
+                Answers = answers,
+                TimeTaken = timeElapsed
+            };
+
+            var response = await Http.PostAsJsonAsync($"api/Test/{TestId}/Submit", request);
+            if (response.IsSuccessStatusCode)
+            {
+                result = await response.Content.ReadFromJsonAsync<TestResultDto>();
+                isSubmitted = true;
+            }
+            else
+            {
+                var err = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"Submission failed: {err}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Submission error: {ex.Message}");
+        }
+        finally
+        {
+            isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+    }
+}

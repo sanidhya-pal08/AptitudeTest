@@ -23,6 +23,15 @@
             <span>Dashboard</span>
         </NavLink>
 
+        <AuthorizeView Roles="Candidate">
+            <Authorized>
+                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="tests" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                    <i class="ph ph-pencil-simple text-xl"></i>
+                    <span>Take Test</span>
+                </NavLink>
+            </Authorized>
+        </AuthorizeView>
+
         <AuthorizeView Roles="Admin">
             <Authorized>
                 <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin/create-test" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
@@ -81,3 +90,4 @@
         }
     }
 }
+

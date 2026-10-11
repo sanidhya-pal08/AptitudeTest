@@ -3,6 +3,8 @@ using AptitudeTest.Shared.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Threading.Tasks;
+using System;
 
 namespace AptitudeTest.API.Controllers
 {
@@ -24,25 +26,69 @@ namespace AptitudeTest.API.Controllers
             try
             {
                 var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-                if (string.IsNullOrEmpty(userIdClaim))
-                    return Unauthorized("User ID not found in token.");
-
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized("User ID not found in token.");
                 var adminId = Guid.Parse(userIdClaim);
 
                 var result = await _testService.CreateAndAssignTestAsync(request, adminId);
                 return Ok(new { Message = result });
             }
-            catch (ArgumentException ex)
+            catch (Exception ex)
             {
                 return BadRequest(new { Error = ex.Message });
             }
-            catch (InvalidOperationException ex)
+        }
+
+        [Authorize]
+        [HttpGet("assigned")]
+        public async Task<IActionResult> GetAssignedTests()
+        {
+            try
             {
-                return BadRequest(new { Error = ex.Message });
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                var tests = await _testService.GetAssignedTestsAsync(Guid.Parse(userIdClaim));
+                return Ok(tests);
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { Error = "An unexpected error occurred.", Details = ex.Message });
+                return BadRequest(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpGet("{id:guid}")]
+        public async Task<IActionResult> GetTest(Guid id)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                var test = await _testService.GetTestForCandidateAsync(id, Guid.Parse(userIdClaim));
+                return Ok(test);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+        }
+        
+        [Authorize]
+        [HttpPost("{id:guid}/Submit")]
+        public async Task<IActionResult> SubmitTest(Guid id, [FromBody] SubmitTestRequestDto request)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                var result = await _testService.SubmitTestAsync(id, Guid.Parse(userIdClaim), request);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { Error = ex.Message });
             }
         }
     }

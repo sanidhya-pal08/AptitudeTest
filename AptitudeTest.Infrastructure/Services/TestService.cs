@@ -25,81 +25,72 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<string> CreateAndAssignTestAsync(CreateTestRequestDto request, Guid adminUserId)
         {
-            // 1. Validation
-            // We use constants for limits, which can be extracted to configuration later
             const int MIN_QUESTIONS = 10;
             const int MAX_QUESTIONS = 100;
 
             if (request.TotalQuestions < MIN_QUESTIONS || request.TotalQuestions > MAX_QUESTIONS)
-            {
-                throw new ArgumentException($"Total questions must be between {MIN_QUESTIONS} and {MAX_QUESTIONS}.");
-            }
+                throw new ArgumentException("Total questions must be between " + MIN_QUESTIONS + " and " + MAX_QUESTIONS + ".");
+
+            if (request.CandidateUserIds == null || !request.CandidateUserIds.Any())
+                throw new ArgumentException("At least one candidate must be selected.");
 
             if (request.EasyCount + request.MediumCount + request.HardCount != request.TotalQuestions)
-            {
-                throw new ArgumentException("The sum of Easy, Medium, and Hard questions must equal the total number of questions.");
-            }
+                throw new ArgumentException("Sum of difficulty counts must equal TotalQuestions.");
 
-            if (!request.CandidateUserIds.Any())
-            {
-                throw new ArgumentException("At least one candidate must be selected.");
-            }
-
-            if (!request.Topics.Any())
-            {
+            if (request.Topics == null || !request.Topics.Any())
                 throw new ArgumentException("At least one topic must be selected.");
-            }
 
-            // 2. Query Available Questions matching the criteria (Active + Approved conceptually, but we only have Status for now)
-            var availableQuestions = await _context.Questions
-                .Where(q => request.Topics.Contains(q.SubTopic) && q.Status == QuestionStatus.Active)
+            var tenantId = _tenantService.GetTenantId();
+            if (string.IsNullOrEmpty(tenantId)) throw new InvalidOperationException("TenantId cannot be null.");
+
+            var allAvailableQuestions = await _context.Questions
+                .Where(q => q.Status == QuestionStatus.Active && request.Topics.Contains(q.SubTopic))
                 .ToListAsync();
 
-            var easyAvailable = availableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
-            var mediumAvailable = availableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
-            var hardAvailable = availableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
+                        var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
+            var mediumAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
+            var hardAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
 
-            if (easyAvailable.Count < request.EasyCount)
-                throw new InvalidOperationException($"Not enough Easy questions available. Requested {request.EasyCount}, found {easyAvailable.Count}.");
-            if (mediumAvailable.Count < request.MediumCount)
-                throw new InvalidOperationException($"Not enough Medium questions available. Requested {request.MediumCount}, found {mediumAvailable.Count}.");
-            if (hardAvailable.Count < request.HardCount)
-                throw new InvalidOperationException($"Not enough Hard questions available. Requested {request.HardCount}, found {hardAvailable.Count}.");
+            // Gracefully handle shortages by capping the requested count to what's actually available in the DB
+            var actualEasyCount = Math.Min(request.EasyCount, easyAvailable.Count);
+            var actualMediumCount = Math.Min(request.MediumCount, mediumAvailable.Count);
+            var actualHardCount = Math.Min(request.HardCount, hardAvailable.Count);
+
+            if (actualEasyCount == 0 && actualMediumCount == 0 && actualHardCount == 0)
+                throw new InvalidOperationException("There are literally zero questions available in the database for the selected topics!");
 
             var random = new Random();
 
-            // 3. Process each candidate
             foreach (var candidateId in request.CandidateUserIds)
             {
-                // Verify candidate exists in this tenant
                 var candidate = await _context.CandidateProfiles.FirstOrDefaultAsync(c => c.UserId == candidateId);
-                if (candidate == null)
-                {
-                    throw new ArgumentException($"Candidate with ID {candidateId} not found.");
-                }
+                if (candidate == null) throw new ArgumentException("Candidate not found.");
 
-                // Get previously seen questions for this candidate
                 var seenQuestionIds = await _context.TestQuestions
-                    .Include(tq => tq.Test)
                     .Where(tq => tq.Test.UserId == candidateId)
                     .Select(tq => tq.QuestionId)
                     .ToListAsync();
 
                 var seenSet = new HashSet<Guid>(seenQuestionIds);
 
-                // Helper to select questions prioritizing unseen ones
                 List<Question> SelectQuestions(List<Question> pool, int count)
                 {
-                    var unseen = pool.Where(q => !seenSet.Contains(q.Id)).OrderBy(x => random.Next()).ToList();
-                    var seen = pool.Where(q => seenSet.Contains(q.Id)).OrderBy(x => random.Next()).ToList();
-
                     var selected = new List<Question>();
-                    selected.AddRange(unseen.Take(count));
+                    var unseen = pool.Where(q => !seenSet.Contains(q.Id)).ToList();
+                    var seen = pool.Where(q => seenSet.Contains(q.Id)).ToList();
 
-                    if (selected.Count < count)
+                    while (selected.Count < count && unseen.Any())
                     {
-                        var remainingNeeded = count - selected.Count;
-                        selected.AddRange(seen.Take(remainingNeeded));
+                        var idx = random.Next(unseen.Count);
+                        selected.Add(unseen[idx]);
+                        unseen.RemoveAt(idx);
+                    }
+
+                    while (selected.Count < count && seen.Any())
+                    {
+                        var idx = random.Next(seen.Count);
+                        selected.Add(seen[idx]);
+                        seen.RemoveAt(idx);
                     }
 
                     return selected;
@@ -110,20 +101,18 @@ namespace AptitudeTest.Infrastructure.Services
                 selectedQuestions.AddRange(SelectQuestions(mediumAvailable, request.MediumCount));
                 selectedQuestions.AddRange(SelectQuestions(hardAvailable, request.HardCount));
 
-                // Shuffle the final list for display order
-                selectedQuestions = selectedQuestions.OrderBy(x => random.Next()).ToList();
-
                 var newTest = new Test
                 {
                     Id = Guid.NewGuid(),
                     UserId = candidateId,
+                    Owner = candidate,
                     CreatedByAdminUserId = adminUserId,
                     NumberOfQuestions = request.TotalQuestions,
+                    Status = TestStatus.Assigned,
                     NegativeMarkingEnabled = request.NegativeMarkingEnabled,
-                    Status = TestStatus.Incomplete,
                     TopicsIncluded = JsonSerializer.Serialize(request.Topics),
-                    QuestionsPerTopic = "{}",
-                    DifficultyDistribution = JsonSerializer.Serialize(new { Easy = request.EasyCount, Medium = request.MediumCount, Hard = request.HardCount })
+                    QuestionsPerTopic = "auto",
+                    DifficultyDistribution = $"E:{actualEasyCount},M:{actualMediumCount},H:{actualHardCount}"
                 };
 
                 _context.Tests.Add(newTest);
@@ -144,5 +133,123 @@ namespace AptitudeTest.Infrastructure.Services
             await _context.SaveChangesAsync();
             return $"Successfully created tests for {request.CandidateUserIds.Count} candidate(s).";
         }
+
+        public async Task<TestResponseDto> GetTestForCandidateAsync(Guid testId, Guid candidateUserId)
+        {
+            var test = await _context.Tests
+                .Include(t => t.AssignedQuestions)
+                    .ThenInclude(tq => tq.Question)
+                        .ThenInclude(q => q.Options)
+                .FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
+
+            if (test == null) throw new ArgumentException("Test not found.");
+            
+            if (test.Status == TestStatus.Assigned)
+            {
+                test.Status = TestStatus.InProgress;
+                await _context.SaveChangesAsync();
+            }
+
+            return new TestResponseDto
+            {
+                Id = test.Id,
+                UserId = test.UserId,
+                NumberOfQuestions = test.NumberOfQuestions,
+                Status = test.Status.ToString(),
+                NegativeMarkingEnabled = test.NegativeMarkingEnabled,
+                Questions = test.AssignedQuestions.OrderBy(tq => tq.DisplayOrder).Select(tq => new TestQuestionDto
+                {
+                    QuestionId = tq.QuestionId,
+                    QuestionText = tq.Question.QuestionText,
+                    ImageUrls = tq.Question.ImageUrls,
+                    Difficulty = tq.Question.Difficulty.ToString(),
+                    DisplayOrder = tq.DisplayOrder,
+                    Options = tq.Question.Options.OrderBy(o => o.DisplayOrder).Select(o => new QuestionOptionDto
+                    {
+                        Id = o.Id,
+                        OptionText = o.OptionText
+                    }).ToList()
+                }).ToList()
+            };
+        }
+
+                public async Task<List<TestResponseDto>> GetAssignedTestsAsync(Guid candidateUserId)
+        {
+            var tests = await _context.Tests
+                .Where(t => t.UserId == candidateUserId && t.Status != TestStatus.Completed)
+                .OrderByDescending(t => t.Id)
+                .ToListAsync();
+
+            return tests.Select(t => new TestResponseDto
+            {
+                Id = t.Id,
+                UserId = t.UserId,
+                NumberOfQuestions = t.NumberOfQuestions,
+                Status = t.Status.ToString(),
+                NegativeMarkingEnabled = t.NegativeMarkingEnabled, Topics = t.TopicsIncluded,
+                // We don't need questions for the summary list
+            }).ToList();
+        }
+
+        public async Task<TestResultDto> SubmitTestAsync(Guid testId, Guid candidateUserId, SubmitTestRequestDto request)
+        {
+            var test = await _context.Tests
+                .Include(t => t.AssignedQuestions)
+                    .ThenInclude(tq => tq.Question)
+                .FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
+
+            if (test == null) throw new ArgumentException("Test not found.");
+            if (test.Status == TestStatus.Completed) throw new InvalidOperationException("Test already completed.");
+
+            int correctAnswers = 0;
+            int incorrectAnswers = 0;
+
+            foreach (var tq in test.AssignedQuestions)
+            {
+                if (request.Answers.TryGetValue(tq.QuestionId, out var selectedOptionId))
+                {
+                    if (selectedOptionId == tq.Question.CorrectAnswerId) correctAnswers++;
+                    else incorrectAnswers++;
+                }
+            }
+
+            decimal score = correctAnswers;
+            if (test.NegativeMarkingEnabled) score -= (incorrectAnswers * 0.25m);
+            if (score < 0) score = 0;
+
+            decimal percentage = (score / test.NumberOfQuestions) * 100m;
+
+            test.OverallScore = (int)Math.Round(score);
+            test.PercentageScore = percentage;
+            test.ElapsedTime = request.TimeTaken;
+            test.Status = TestStatus.Completed;
+
+            var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == candidateUserId);
+            int pointsEarned = correctAnswers * 1;
+            if (profile != null)
+            {
+                profile.Points += pointsEarned;
+                if (profile.Points > 1000) profile.Level = CandidateLevel.Expert;
+                else if (profile.Points > 300) profile.Level = CandidateLevel.Intermediate;
+            }
+
+            await _context.SaveChangesAsync();
+
+            return new TestResultDto
+            {
+                TotalQuestions = test.NumberOfQuestions,
+                CorrectAnswers = correctAnswers,
+                IncorrectAnswers = incorrectAnswers,
+                FinalScore = score,
+                Percentage = percentage,
+                PointsEarned = pointsEarned,
+                NewLevel = profile?.Level.ToString() ?? "Beginner"
+            };
+        }
     }
 }
+
+
+
+
+

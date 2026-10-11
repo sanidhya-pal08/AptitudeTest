@@ -19,6 +19,10 @@ namespace AptitudeTest.Shared.DTOs
 
         // Recent Tests
         public List<RecentTestDto> RecentTests { get; set; } = new();
+
+        // Pending Test
+        public Guid? ActiveTestId { get; set; }
+        public bool HasPendingTest => ActiveTestId.HasValue;
     }
 
     public class RecentTestDto
@@ -28,6 +32,7 @@ namespace AptitudeTest.Shared.DTOs
         public string Topics { get; set; } = string.Empty;
         public string DominantDifficulty { get; set; } = string.Empty; // Easy, Medium, Hard
         public int Score { get; set; }
+        public int TotalQuestions { get; set; }
         public TimeSpan? TimeTaken { get; set; }
     }
 }

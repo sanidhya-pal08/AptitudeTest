@@ -1,0 +1,89 @@
+@page "/tests"
+@using AptitudeTest.Shared.DTOs
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+
+<PageTitle>Available Tests</PageTitle>
+
+<div class="p-8 max-w-6xl mx-auto">
+    <div class="flex justify-between items-end mb-8">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-800">Available Tests</h1>
+            <p class="text-slate-500 mt-2">Select an assigned test below to begin your assessment.</p>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="flex justify-center p-12">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
+        </div>
+    }
+    else if (tests == null || !tests.Any())
+    {
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-12 text-center">
+            <i class="ph ph-check-circle text-5xl text-slate-300 mb-4"></i>
+            <h3 class="text-xl font-bold text-slate-700">You're all caught up!</h3>
+            <p class="text-slate-500 mt-2">There are no pending tests assigned to you at the moment.</p>
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            @foreach (var test in tests)
+            {
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start mb-4">
+                        <span class="px-3 py-1 bg-blue-50 text-blue-600 rounded-full text-xs font-semibold uppercase tracking-wider">
+                            @test.Status
+                        </span>
+                        <span class="text-sm font-medium text-slate-500 flex items-center">
+                            <i class="ph ph-question text-lg mr-1"></i> @test.NumberOfQuestions Qs
+                        </span>
+                    </div>
+                    
+                    <h3 class="text-xl font-bold text-slate-800 mb-2">
+                        @{
+                            var topicsStr = string.Join(", ", System.Text.Json.JsonSerializer.Deserialize<List<string>>(test.Topics) ?? new List<string>());
+                            if (string.IsNullOrEmpty(topicsStr)) topicsStr = "General Assessment";
+                        }
+                        @topicsStr
+                    </h3>
+                    
+                    <p class="text-slate-500 text-sm mb-6">Assigned specifically for your current candidate profile level.</p>
+                    
+                    <button @onclick="() => StartTest(test.Id)" class="w-full bg-brand hover:bg-brand-dark text-white font-medium py-3 rounded-xl transition-colors flex justify-center items-center space-x-2">
+                        <span>Start Test</span>
+                        <i class="ph ph-arrow-right"></i>
+                    </button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<TestResponseDto>? tests;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            tests = await Http.GetFromJsonAsync<List<TestResponseDto>>("api/Test/assigned");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading tests: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void StartTest(Guid testId)
+    {
+        NavigationManager.NavigateTo($"/test/{testId}");
+    }
+}

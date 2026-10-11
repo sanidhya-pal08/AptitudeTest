@@ -1,0 +1,15 @@
+using System;
+
+namespace AptitudeTest.Shared.DTOs
+{
+    public class TestResultDto
+    {
+        public int TotalQuestions { get; set; }
+        public int CorrectAnswers { get; set; }
+        public int IncorrectAnswers { get; set; }
+        public decimal FinalScore { get; set; }
+        public decimal Percentage { get; set; }
+        public int PointsEarned { get; set; }
+        public string NewLevel { get; set; } = string.Empty;
+    }
+}

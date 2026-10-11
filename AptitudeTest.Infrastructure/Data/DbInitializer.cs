@@ -68,6 +68,9 @@ namespace AptitudeTest.Infrastructure.Data
                     await context.SaveChangesAsync();
                 }
             }
+
+            // 4. Seed Questions
+            await QuestionBankSeeder.SeedRealisticQuestionsAsync(context);
         }
     }
 }

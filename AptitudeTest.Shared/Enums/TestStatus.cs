@@ -4,9 +4,8 @@ namespace AptitudeTest.Shared.Enums
 {
     public enum TestStatus
     {
-        Incomplete,
+        Assigned,
+        InProgress,
         Completed
     }
 }
-
-

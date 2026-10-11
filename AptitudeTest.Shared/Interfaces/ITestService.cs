@@ -1,10 +1,15 @@
 using AptitudeTest.Shared.DTOs;
 using System.Threading.Tasks;
+using System;
 
 namespace AptitudeTest.Shared.Interfaces
 {
     public interface ITestService
     {
         Task<string> CreateAndAssignTestAsync(CreateTestRequestDto request, Guid adminUserId);
+        Task<TestResponseDto> GetTestForCandidateAsync(Guid testId, Guid candidateUserId);
+                Task<List<TestResponseDto>> GetAssignedTestsAsync(Guid candidateUserId);
+        Task<TestResultDto> SubmitTestAsync(Guid testId, Guid candidateUserId, SubmitTestRequestDto request);
     }
 }
+

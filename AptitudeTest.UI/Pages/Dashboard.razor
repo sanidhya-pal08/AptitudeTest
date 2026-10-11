@@ -2,6 +2,7 @@
 @using AptitudeTest.Shared.DTOs
 @using System.Net.Http.Json
 @inject HttpClient Http
+@inject NavigationManager NavigationManager
 @attribute [Authorize]
 
 <PageTitle>Dashboard - EduAptitude</PageTitle>
@@ -20,10 +21,7 @@ else
             <h1 class="text-2xl font-bold text-slate-800">Welcome back, Candidate</h1>
             <p class="text-slate-500 mt-1">Here's a summary of your academic progress.</p>
         </div>
-        <button @onclick="OpenStartModal" class="bg-brand hover:bg-brand-dark text-white px-5 py-2.5 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center space-x-2 animate-bounce hover:animate-none">
-            <i class="ph ph-play-circle text-lg"></i>
-            <span>Resume Pending Test</span>
-        </button>
+        @if (dashboardData?.HasPendingTest == true) { <button @onclick="OpenStartModal" class="bg-brand hover:bg-brand-dark text-white px-5 py-2.5 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center space-x-2 animate-bounce hover:animate-none"><i class="ph ph-play-circle text-lg"></i><span>Resume Pending Test</span></button> }
     </div>
 
     <!-- Top Widgets -->
@@ -72,11 +70,10 @@ else
                 <h3 class="font-medium text-sm">Average Score</h3>
             </div>
             <div class="flex items-baseline space-x-1 mb-2">
-                <span class="text-4xl font-bold text-slate-800">@dashboardData.AverageScore.ToString("0")</span>
-                <span class="text-slate-500 font-medium">/ 100</span>
+                <span class="text-4xl font-bold text-slate-800">@dashboardData.AverageScore.ToString("0.0")%</span>
             </div>
             <div class="text-xs text-status-easy font-medium mb-6">
-                <i class="ph ph-trend-up"></i> +@dashboardData.ScoreTrend pts from last week
+                <i class="ph ph-trend-up"></i> Average accuracy across tests
             </div>
             
             <!-- Mini Bar Chart Mockup -->
@@ -142,7 +139,7 @@ else
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-green-50 text-green-600">Easy</span>
                                 }
                             </td>
-                            <td class="px-6 py-4 text-slate-600">@test.Score/100</td>
+                            <td class="px-6 py-4 text-slate-700 font-semibold">@test.Score / @test.TotalQuestions</td>
                             <td class="px-6 py-4 text-slate-600">@(test.TimeTaken?.ToString(@"mm\m\ ss\s") ?? "-")</td>
                             <td class="px-6 py-4 text-right">
                                 <button class="text-brand font-semibold hover:text-brand-dark text-sm">Review</button>
@@ -187,8 +184,8 @@ else
     private RecentTestDto pendingTestMock = new RecentTestDto 
     { 
         TestId = Guid.NewGuid(), 
-        Topics = "Logical Reasoning, Data Interpretation, Percentages", 
-        DominantDifficulty = "Medium" 
+        Topics = "Mixed Topics", 
+        DominantDifficulty = "Adaptive" 
     };
 
     private void OpenStartModal() => showStartModal = true;
@@ -196,8 +193,10 @@ else
     
     private void StartAssessment(Guid testId)
     {
-        // We will navigate to the actual test taking page here in the future
-        Console.WriteLine($"Starting test {testId}");
+        if (dashboardData?.ActiveTestId != null)
+        {
+            NavigationManager.NavigateTo($"/test/{dashboardData.ActiveTestId}");
+        }
         showStartModal = false;
     }
 
@@ -213,3 +212,7 @@ else
         }
     }
 }
+
+
+
+

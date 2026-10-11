@@ -23,11 +23,27 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<List<CandidateSummaryDto>> GetCandidatesAsync()
         {
-            // Get users in Candidate role
-            var candidates = await _userManager.GetUsersInRoleAsync("Candidate");
+            // We bypass the Tenant filter here to allow the Admin to see candidates across all tenants for assignment
+            var candidates = await _context.Users
+                .IgnoreQueryFilters()
+                .ToListAsync();
+
+            // We filter candidates by checking UserRoles manually since IgnoreQueryFilters() with UserManager is tricky
+            var candidateRole = await _context.Roles.FirstOrDefaultAsync(r => r.Name == "Candidate");
+            if (candidateRole != null)
+            {
+                var candidateUserIds = await _context.UserRoles
+                    .Where(ur => ur.RoleId == candidateRole.Id)
+                    .Select(ur => ur.UserId)
+                    .ToListAsync();
+                
+                candidates = candidates.Where(c => candidateUserIds.Contains(c.Id)).ToList();
+            }
+
             var candidateIds = candidates.Select(c => c.Id).ToList();
 
             var profiles = await _context.CandidateProfiles
+                .IgnoreQueryFilters()
                 .Where(p => candidateIds.Contains(p.UserId))
                 .ToDictionaryAsync(p => p.UserId);
 
@@ -35,7 +51,8 @@ namespace AptitudeTest.Infrastructure.Services
             {
                 UserId = c.Id,
                 Email = c.Email,
-                Level = profiles.ContainsKey(c.Id) ? profiles[c.Id].Level.ToString() : "Beginner"
+                Level = profiles.ContainsKey(c.Id) ? profiles[c.Id].Level.ToString() : "Beginner",
+                TenantId = string.IsNullOrEmpty(c.TenantId) ? "Unknown Tenant" : c.TenantId
             }).ToList();
         }
     }
