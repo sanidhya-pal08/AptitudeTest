@@ -12,7 +12,12 @@ namespace AptitudeTest.Infrastructure.Data
     {
         public static async Task SeedRealisticQuestionsAsync(AptitudeTestDbContext context, string tenantId = "DefaultTenant")
         {
-            // Clear previous placeholder/corrupted questions and test assignments
+            if (await context.Questions.CountAsync() >= 75)
+            {
+                return;
+            }
+
+            // Clear previous placeholder/corrupted questions and test assignments if < 75
             if (await context.Questions.AnyAsync())
             {
                 context.TestQuestions.RemoveRange(context.TestQuestions);
@@ -52,7 +57,7 @@ namespace AptitudeTest.Infrastructure.Data
                     QuestionText = def.Text,
                     CorrectAnswerId = optIds[def.CorrectOptionIndex],
                     Explanation = def.Explanation,
-                    Status = QuestionStatus.Active,
+                    Status = true,
                     Options = options
                 };
 

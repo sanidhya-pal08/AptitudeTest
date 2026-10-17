@@ -43,6 +43,9 @@
                                         <i class="ph ph-pencil-simple font-bold"></i>
                                         <span>Take Test</span>
                                     </button>
+                                    <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="bg-white/10 hover:bg-white/20 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors backdrop-blur-sm">
+                                        View Dashboard
+                                    </button>
                                 </Authorized>
                             </AuthorizeView>
                             <AuthorizeView Roles="Admin">
@@ -53,9 +56,6 @@
                                     </button>
                                 </Authorized>
                             </AuthorizeView>
-                            <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="bg-white/10 hover:bg-white/20 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors backdrop-blur-sm">
-                                View Dashboard
-                            </button>
                         </div>
                     </div>
                 </div>

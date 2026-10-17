@@ -3,7 +3,9 @@ using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace AptitudeTest.Infrastructure.Services
@@ -19,44 +21,137 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<DashboardResponseDto> GetCandidateDashboardAsync(Guid candidateUserId)
         {
-           
-            
-            var completedTests = await _context.Tests
+            // 1. Fetch all completed tests for this candidate to calculate accurate lifetime statistics
+            var allCompletedTests = await _context.Tests
                 .Where(t => t.UserId == candidateUserId && t.Status == AptitudeTest.Shared.Enums.TestStatus.Completed)
-                .OrderByDescending(t => t.Id)
-                .Take(5)
+                .OrderByDescending(t => t.CompletedAt ?? DateTime.MinValue)
+                .ThenByDescending(t => t.Id)
                 .ToListAsync();
 
-            var totalCandidates = await _context.CandidateProfiles.CountAsync();
-
+            // 2. Active / Pending test check
             var activeTest = await _context.Tests
                 .OrderByDescending(t => t.Id)
                 .FirstOrDefaultAsync(t => t.UserId == candidateUserId && t.Status != AptitudeTest.Shared.Enums.TestStatus.Completed);
 
+            // 3. Actual total questions solved
+            int totalQuestionsSolved = allCompletedTests.Sum(t => t.NumberOfQuestions);
+
+            // 4. Actual difficulty distribution percentages across completed tests
+            int easyCount = 0;
+            int mediumCount = 0;
+            int hardCount = 0;
+
+            if (totalQuestionsSolved > 0)
+            {
+                var completedTestIds = allCompletedTests.Select(t => t.Id).ToList();
+                var questionDifficulties = await _context.TestQuestions
+                    .Where(tq => completedTestIds.Contains(tq.TestId))
+                    .Select(tq => tq.Question.Difficulty)
+                    .ToListAsync();
+
+                if (questionDifficulties.Any())
+                {
+                    easyCount = questionDifficulties.Count(d => d == AptitudeTest.Shared.Enums.Difficulty.Easy);
+                    mediumCount = questionDifficulties.Count(d => d == AptitudeTest.Shared.Enums.Difficulty.Medium);
+                    hardCount = questionDifficulties.Count(d => d == AptitudeTest.Shared.Enums.Difficulty.Hard);
+                }
+            }
+
+            int easyPercentage = totalQuestionsSolved > 0 ? (int)Math.Round((double)easyCount / totalQuestionsSolved * 100) : 0;
+            int mediumPercentage = totalQuestionsSolved > 0 ? (int)Math.Round((double)mediumCount / totalQuestionsSolved * 100) : 0;
+            int hardPercentage = totalQuestionsSolved > 0 ? (int)Math.Round((double)hardCount / totalQuestionsSolved * 100) : 0;
+
+            // 5. Actual average percentage score & score trend
+            decimal averageScore = allCompletedTests.Any(t => t.PercentageScore.HasValue)
+                ? Math.Round(allCompletedTests.Where(t => t.PercentageScore.HasValue).Average(t => t.PercentageScore!.Value), 1)
+                : 0.0m;
+
+            decimal scoreTrend = 0.0m;
+            if (allCompletedTests.Count >= 2 && allCompletedTests[0].PercentageScore.HasValue && allCompletedTests[1].PercentageScore.HasValue)
+            {
+                scoreTrend = Math.Round(allCompletedTests[0].PercentageScore!.Value - allCompletedTests[1].PercentageScore!.Value, 1);
+            }
+
+            // 6. Actual Global Rank calculation among registered candidates
+            var allProfiles = await _context.CandidateProfiles
+                .OrderByDescending(p => p.Points)
+                .ThenByDescending(p => p.Accuracy)
+                .ToListAsync();
+
+            int totalCandidates = allProfiles.Count;
+            int globalRankPercentage = 0;
+
+            if (allCompletedTests.Any() && totalCandidates > 0)
+            {
+                int candidateIndex = allProfiles.FindIndex(p => p.UserId == candidateUserId);
+                int rank = candidateIndex >= 0 ? candidateIndex + 1 : totalCandidates;
+                globalRankPercentage = (int)Math.Max(1, Math.Ceiling((double)rank / totalCandidates * 100));
+            }
+
+            // 7. Recent Tests (actual tests, up to 5)
+            var recentTests = allCompletedTests.Take(5).Select(t =>
+            {
+                string topicsDisplay = "General Aptitude";
+                if (!string.IsNullOrWhiteSpace(t.TopicsIncluded))
+                {
+                    try
+                    {
+                        var topics = JsonSerializer.Deserialize<List<string>>(t.TopicsIncluded);
+                        if (topics != null && topics.Any())
+                        {
+                            topicsDisplay = string.Join(", ", topics);
+                        }
+                    }
+                    catch
+                    {
+                        topicsDisplay = t.TopicsIncluded.Trim('[', ']', '"');
+                    }
+                }
+
+                string dominantDiff = "Medium";
+                if (!string.IsNullOrEmpty(t.DifficultyDistribution))
+                {
+                    int e = 0, m = 0, h = 0;
+                    var parts = t.DifficultyDistribution.Split(',');
+                    foreach (var part in parts)
+                    {
+                        var kv = part.Trim().Split(':');
+                        if (kv.Length == 2 && int.TryParse(kv[1], out int val))
+                        {
+                            if (kv[0].Equals("E", StringComparison.OrdinalIgnoreCase)) e = val;
+                            else if (kv[0].Equals("M", StringComparison.OrdinalIgnoreCase)) m = val;
+                            else if (kv[0].Equals("H", StringComparison.OrdinalIgnoreCase)) h = val;
+                        }
+                    }
+                    if (h >= m && h >= e && h > 0) dominantDiff = "Hard";
+                    else if (e >= m && e >= h && e > 0) dominantDiff = "Easy";
+                    else dominantDiff = "Medium";
+                }
+
+                return new RecentTestDto
+                {
+                    TestId = t.Id,
+                    Date = t.CompletedAt ?? DateTime.UtcNow,
+                    Topics = topicsDisplay,
+                    DominantDifficulty = dominantDiff,
+                    Score = t.OverallScore ?? 0,
+                    TotalQuestions = t.NumberOfQuestions,
+                    TimeTaken = t.ElapsedTime
+                };
+            }).ToList();
+
             return new DashboardResponseDto
             {
                 ActiveTestId = activeTest?.Id,
-                TotalQuestionsSolved = completedTests.Sum(t => t.NumberOfQuestions) > 0 ? completedTests.Sum(t => t.NumberOfQuestions) : 1248,
-                EasyPercentage = 60,
-                MediumPercentage = 30,
-                HardPercentage = 10,
-                
-                AverageScore = completedTests.Any(t => t.PercentageScore.HasValue) ? (decimal)completedTests.Average(t => t.PercentageScore.Value) : 85.0m,
-                ScoreTrend = 2.4m,
-                
-                GlobalRankPercentage = 5,
-                TotalCandidates = totalCandidates > 0 ? totalCandidates : 50000,
-                
-                RecentTests = completedTests.Select(t => new RecentTestDto
-                {
-                    TestId = t.Id,
-                    Date = DateTime.UtcNow.AddDays(-new Random().Next(1, 10)),
-                    Topics = t.TopicsIncluded != "{}" ? "Mixed Topics" : "General Aptitude",
-                    DominantDifficulty = "Medium",
-                    Score = t.OverallScore ?? 0,
-                    TotalQuestions = t.NumberOfQuestions,
-                    TimeTaken = t.ElapsedTime ?? TimeSpan.FromMinutes(45)
-                }).ToList()
+                TotalQuestionsSolved = totalQuestionsSolved,
+                EasyPercentage = easyPercentage,
+                MediumPercentage = mediumPercentage,
+                HardPercentage = hardPercentage,
+                AverageScore = averageScore,
+                ScoreTrend = scoreTrend,
+                GlobalRankPercentage = globalRankPercentage,
+                TotalCandidates = totalCandidates,
+                RecentTests = recentTests
             };
         }
     }

@@ -7,5 +7,6 @@ namespace AptitudeTest.Shared.Interfaces
     public interface IAdminService
     {
         Task<List<CandidateSummaryDto>> GetCandidatesAsync();
+        Task<List<UserSummaryDto>> GetAllUsersAsync();
     }
 }

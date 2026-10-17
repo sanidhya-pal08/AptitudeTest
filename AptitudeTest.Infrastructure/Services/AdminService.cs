@@ -55,5 +55,33 @@ namespace AptitudeTest.Infrastructure.Services
                 TenantId = string.IsNullOrEmpty(c.TenantId) ? "Unknown Tenant" : c.TenantId
             }).ToList();
         }
+
+        public async Task<List<UserSummaryDto>> GetAllUsersAsync()
+        {
+            var users = await _context.Users
+                .IgnoreQueryFilters()
+                .OrderBy(u => u.Email)
+                .ToListAsync();
+
+            var userRoles = await _context.UserRoles.ToListAsync();
+            var roles = await _context.Roles.ToDictionaryAsync(r => r.Id, r => r.Name);
+
+            var result = new List<UserSummaryDto>();
+            foreach (var user in users)
+            {
+                var roleId = userRoles.FirstOrDefault(ur => ur.UserId == user.Id)?.RoleId;
+                var roleName = (roleId != null && roles.ContainsKey(roleId.Value)) ? roles[roleId.Value] : "Candidate";
+
+                result.Add(new UserSummaryDto
+                {
+                    UserId = user.Id,
+                    Email = user.Email ?? string.Empty,
+                    Role = roleName,
+                    TenantId = string.IsNullOrEmpty(user.TenantId) ? "DefaultTenant" : user.TenantId
+                });
+            }
+
+            return result;
+        }
     }
 }

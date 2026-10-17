@@ -44,10 +44,11 @@ namespace AptitudeTest.Infrastructure.Services
             if (string.IsNullOrEmpty(tenantId)) throw new InvalidOperationException("TenantId cannot be null.");
 
             var allAvailableQuestions = await _context.Questions
-                .Where(q => q.Status == QuestionStatus.Active && request.Topics.Contains(q.SubTopic))
+                .IgnoreQueryFilters()
+                .Where(q => q.Status && request.Topics.Contains(q.SubTopic))
                 .ToListAsync();
 
-                        var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
+            var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
             var mediumAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
             var hardAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
 
@@ -57,16 +58,19 @@ namespace AptitudeTest.Infrastructure.Services
             var actualHardCount = Math.Min(request.HardCount, hardAvailable.Count);
 
             if (actualEasyCount == 0 && actualMediumCount == 0 && actualHardCount == 0)
-                throw new InvalidOperationException("There are literally zero questions available in the database for the selected topics!");
+                throw new InvalidOperationException("There are zero questions available in the database for the selected topics!");
 
             var random = new Random();
 
             foreach (var candidateId in request.CandidateUserIds)
             {
-                var candidate = await _context.CandidateProfiles.FirstOrDefaultAsync(c => c.UserId == candidateId);
+                var candidate = await _context.CandidateProfiles
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(c => c.UserId == candidateId);
                 if (candidate == null) throw new ArgumentException("Candidate not found.");
 
                 var seenQuestionIds = await _context.TestQuestions
+                    .IgnoreQueryFilters()
                     .Where(tq => tq.Test.UserId == candidateId)
                     .Select(tq => tq.QuestionId)
                     .ToListAsync();
@@ -97,17 +101,18 @@ namespace AptitudeTest.Infrastructure.Services
                 }
 
                 var selectedQuestions = new List<Question>();
-                selectedQuestions.AddRange(SelectQuestions(easyAvailable, request.EasyCount));
-                selectedQuestions.AddRange(SelectQuestions(mediumAvailable, request.MediumCount));
-                selectedQuestions.AddRange(SelectQuestions(hardAvailable, request.HardCount));
+                selectedQuestions.AddRange(SelectQuestions(easyAvailable, actualEasyCount));
+                selectedQuestions.AddRange(SelectQuestions(mediumAvailable, actualMediumCount));
+                selectedQuestions.AddRange(SelectQuestions(hardAvailable, actualHardCount));
 
                 var newTest = new Test
                 {
                     Id = Guid.NewGuid(),
+                    TenantId = candidate.TenantId,
                     UserId = candidateId,
                     Owner = candidate,
                     CreatedByAdminUserId = adminUserId,
-                    NumberOfQuestions = request.TotalQuestions,
+                    NumberOfQuestions = selectedQuestions.Count,
                     Status = TestStatus.Assigned,
                     NegativeMarkingEnabled = request.NegativeMarkingEnabled,
                     TopicsIncluded = JsonSerializer.Serialize(request.Topics),
@@ -123,6 +128,7 @@ namespace AptitudeTest.Infrastructure.Services
                     _context.TestQuestions.Add(new TestQuestion
                     {
                         Id = Guid.NewGuid(),
+                        TenantId = candidate.TenantId,
                         TestId = newTest.Id,
                         QuestionId = q.Id,
                         DisplayOrder = displayOrder++
@@ -223,6 +229,7 @@ namespace AptitudeTest.Infrastructure.Services
             test.PercentageScore = percentage;
             test.ElapsedTime = request.TimeTaken;
             test.Status = TestStatus.Completed;
+            test.CompletedAt = DateTime.UtcNow;
 
             var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == candidateUserId);
             int pointsEarned = correctAnswers * 1;

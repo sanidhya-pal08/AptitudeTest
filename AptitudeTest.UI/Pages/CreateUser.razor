@@ -1,0 +1,393 @@
+@page "/admin/create-user"
+@using AptitudeTest.Shared.DTOs
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Create User - EduAptitude</PageTitle>
+
+<div class="max-w-6xl mx-auto py-6 space-y-8">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <div class="flex items-center space-x-2 text-xs font-semibold text-brand uppercase tracking-wider mb-1">
+                <i class="ph ph-shield-check"></i>
+                <span>Admin Administration</span>
+            </div>
+            <h1 class="text-3xl font-extrabold text-slate-800 tracking-tight">User Management</h1>
+            <p class="text-sm text-slate-500 mt-1">Register new candidates or administrators and manage existing accounts.</p>
+        </div>
+
+        <div class="flex items-center space-x-3">
+            <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-brand-50 text-brand border border-brand/20 flex items-center space-x-1.5">
+                <i class="ph-fill ph-users"></i>
+                <span>@allUsers.Count Total Users</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- Feedback Banners -->
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium flex items-center justify-between shadow-sm animate-fade-in">
+            <div class="flex items-center space-x-3">
+                <i class="ph-fill ph-check-circle text-xl text-emerald-600"></i>
+                <span>@successMessage</span>
+            </div>
+            <button @onclick="() => successMessage = string.Empty" class="text-emerald-600 hover:text-emerald-800">
+                <i class="ph ph-x"></i>
+            </button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium flex items-center justify-between shadow-sm animate-fade-in">
+            <div class="flex items-center space-x-3">
+                <i class="ph-fill ph-warning-circle text-xl text-rose-600"></i>
+                <span>@errorMessage</span>
+            </div>
+            <button @onclick="() => errorMessage = string.Empty" class="text-rose-600 hover:text-rose-800">
+                <i class="ph ph-x"></i>
+            </button>
+        </div>
+    }
+
+    <!-- Create User Form Card -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+        <div class="p-6 border-b border-slate-100 bg-slate-50/60 flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shadow-sm">
+                <i class="ph ph-user-plus text-xl"></i>
+            </div>
+            <div>
+                <h2 class="text-lg font-bold text-slate-800">Create New User</h2>
+                <p class="text-xs text-slate-500">Provide account credentials and assign a platform role.</p>
+            </div>
+        </div>
+
+        <div class="p-6">
+            <EditForm Model="newUser" OnValidSubmit="HandleCreateUser">
+                <DataAnnotationsValidator />
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Email -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email Address <span class="text-rose-500">*</span></label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i class="ph ph-envelope-simple text-lg"></i>
+                            </div>
+                            <input type="email" @bind="newUser.Email" required placeholder="candidate@example.com"
+                                   class="w-full pl-11 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors" />
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">The user will use this email address to log in.</p>
+                    </div>
+
+                    <!-- Password -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Temporary Password <span class="text-rose-500">*</span></label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i class="ph ph-lock-key text-lg"></i>
+                            </div>
+                            <input type="@(showPassword ? "text" : "password")" @bind="newUser.Password" required placeholder="Enter strong password..."
+                                   class="w-full pl-11 pr-11 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors" />
+                            <button type="button" @onclick="() => showPassword = !showPassword" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
+                                <i class="ph @(showPassword ? "ph-eye-slash" : "ph-eye") text-lg"></i>
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">Must be at least 6 characters with uppercase, digit, and symbol (e.g. User123!).</p>
+                    </div>
+
+                    <!-- Role Selection -->
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-2">Account Role <span class="text-rose-500">*</span></label>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Candidate Card -->
+                            <div @onclick='() => newUser.Role = "Candidate"'
+                                 class="cursor-pointer p-4 rounded-xl border-2 transition-all flex items-start space-x-3.5 @(newUser.Role == "Candidate" ? "border-brand bg-brand-50/40 text-brand-dark" : "border-slate-200 bg-white hover:border-slate-300 text-slate-700")">
+                                <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 @(newUser.Role == "Candidate" ? "bg-brand text-white" : "bg-slate-100 text-slate-600")">
+                                    <i class="ph ph-student text-xl"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center space-x-2">
+                                        <span class="font-bold text-sm text-slate-800">Candidate</span>
+                                        @if (newUser.Role == "Candidate")
+                                        {
+                                            <span class="text-[10px] uppercase font-extrabold bg-brand text-white px-2 py-0.5 rounded-full">Selected</span>
+                                        }
+                                    </div>
+                                    <p class="text-xs text-slate-500 mt-0.5">Can browse Question Bank questions and complete assigned tests.</p>
+                                </div>
+                            </div>
+
+                            <!-- Admin Card -->
+                            <div @onclick='() => newUser.Role = "Admin"'
+                                 class="cursor-pointer p-4 rounded-xl border-2 transition-all flex items-start space-x-3.5 @(newUser.Role == "Admin" ? "border-brand bg-brand-50/40 text-brand-dark" : "border-slate-200 bg-white hover:border-slate-300 text-slate-700")">
+                                <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 @(newUser.Role == "Admin" ? "bg-brand text-white" : "bg-slate-100 text-slate-600")">
+                                    <i class="ph ph-shield-check text-xl"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center space-x-2">
+                                        <span class="font-bold text-sm text-slate-800">Administrator</span>
+                                        @if (newUser.Role == "Admin")
+                                        {
+                                            <span class="text-[10px] uppercase font-extrabold bg-brand text-white px-2 py-0.5 rounded-full">Selected</span>
+                                        }
+                                    </div>
+                                    <p class="text-xs text-slate-500 mt-0.5">Full administrative rights: assign tests, manage question bank, and create users.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tenant ID -->
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Tenant Organization ID</label>
+                        <div class="relative max-w-md">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i class="ph ph-buildings text-lg"></i>
+                            </div>
+                            <input type="text" @bind="newUser.TenantId" required
+                                   class="w-full pl-11 pr-4 py-2 border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand" />
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">Tenant partitioning identifier (defaults to your organization).</p>
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-end space-x-3">
+                    <button type="button" @onclick="ResetForm" class="px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-semibold transition-colors">
+                        Reset
+                    </button>
+                    <button type="submit" disabled="@isSubmitting" class="bg-brand hover:bg-brand-dark disabled:opacity-50 text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow-md shadow-brand/20 transition-all flex items-center space-x-2">
+                        @if (isSubmitting)
+                        {
+                            <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                            <span>Creating User...</span>
+                        }
+                        else
+                        {
+                            <i class="ph ph-user-plus text-base"></i>
+                            <span>Create User</span>
+                        }
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+
+    <!-- Registered Users Section -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+        <!-- Section Header with Filters -->
+        <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+                <h2 class="text-lg font-bold text-slate-800">Registered Users</h2>
+                <p class="text-xs text-slate-500">Showing @FilteredUsers.Count() user accounts</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+                <!-- Role Filter -->
+                <select @bind="selectedRoleFilter" class="border border-slate-200 bg-white rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-brand">
+                    <option value="All">All Roles</option>
+                    <option value="Candidate">Candidates Only</option>
+                    <option value="Admin">Admins Only</option>
+                </select>
+
+                <!-- Search Input -->
+                <div class="relative">
+                    <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                    <input type="text" @bind="searchQuery" @bind:event="oninput" placeholder="Search by email..."
+                           class="pl-9 pr-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand w-56" />
+                </div>
+            </div>
+        </div>
+
+        <!-- Users Table -->
+        @if (isLoadingUsers)
+        {
+            <div class="flex justify-center py-16">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
+            </div>
+        }
+        else if (!FilteredUsers.Any())
+        {
+            <div class="p-12 text-center">
+                <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                    <i class="ph ph-users text-2xl"></i>
+                </div>
+                <h3 class="text-sm font-bold text-slate-700">No users found</h3>
+                <p class="text-xs text-slate-400 mt-1">Try adjusting your search query or role filter.</p>
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-600">
+                    <thead class="bg-slate-50 text-xs uppercase font-bold text-slate-400 border-b border-slate-100">
+                        <tr>
+                            <th class="px-6 py-3.5">User</th>
+                            <th class="px-6 py-3.5">Role</th>
+                            <th class="px-6 py-3.5">Tenant</th>
+                            <th class="px-6 py-3.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach (var user in FilteredUsers)
+                        {
+                            <tr class="hover:bg-slate-50/60 transition-colors">
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center space-x-3">
+                                        <div class="w-9 h-9 rounded-full bg-brand-50 text-brand font-bold text-xs flex items-center justify-center border border-brand/10">
+                                            @user.Email.Substring(0, 1).ToUpper()
+                                        </div>
+                                        <div>
+                                            <div class="font-semibold text-slate-800">@user.Email</div>
+                                            <div class="text-[11px] text-slate-400 font-mono">ID: @user.UserId.ToString().Substring(0, 8)...</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    @if (string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center space-x-1">
+                                            <i class="ph-fill ph-shield-check"></i>
+                                            <span>Admin</span>
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center space-x-1">
+                                            <i class="ph-fill ph-student"></i>
+                                            <span>Candidate</span>
+                                        </span>
+                                    }
+                                </td>
+                                <td class="px-6 py-4 text-xs font-medium text-slate-600">
+                                    <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">@user.TenantId</span>
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    @if (string.Equals(user.Role, "Candidate", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <button @onclick='() => Navigation.NavigateTo("admin/create-test")'
+                                                class="text-xs font-semibold text-brand hover:text-brand-dark px-3 py-1.5 rounded-lg hover:bg-brand-50 border border-brand/20 transition-colors inline-flex items-center space-x-1">
+                                            <i class="ph ph-plus-circle"></i>
+                                            <span>Assign Test</span>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-slate-400 italic">Admin account</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private RegisterRequestDto newUser = new()
+    {
+        Email = "",
+        Password = "",
+        Role = "Candidate",
+        TenantId = "DefaultTenant"
+    };
+
+    private List<UserSummaryDto> allUsers = new();
+    private bool isLoadingUsers = true;
+    private bool isSubmitting = false;
+    private bool showPassword = false;
+    private string successMessage = "";
+    private string errorMessage = "";
+
+    private string searchQuery = "";
+    private string selectedRoleFilter = "All";
+
+    private IEnumerable<UserSummaryDto> FilteredUsers =>
+        allUsers.Where(u =>
+            (selectedRoleFilter == "All" || string.Equals(u.Role, selectedRoleFilter, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(searchQuery) || u.Email.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        isLoadingUsers = true;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<UserSummaryDto>>("api/Admin/Users");
+            if (result != null)
+            {
+                allUsers = result;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching users: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingUsers = false;
+        }
+    }
+
+    private void ResetForm()
+    {
+        newUser = new RegisterRequestDto
+        {
+            Email = "",
+            Password = "",
+            Role = "Candidate",
+            TenantId = "DefaultTenant"
+        };
+        errorMessage = "";
+    }
+
+    private async Task HandleCreateUser()
+    {
+        isSubmitting = true;
+        errorMessage = "";
+        successMessage = "";
+
+        if (string.IsNullOrWhiteSpace(newUser.Email) || string.IsNullOrWhiteSpace(newUser.Password))
+        {
+            errorMessage = "Email and password are required.";
+            isSubmitting = false;
+            return;
+        }
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/Auth/Register", newUser);
+            if (response.IsSuccessStatusCode)
+            {
+                var createdEmail = newUser.Email;
+                var createdRole = newUser.Role;
+                successMessage = $"Successfully registered {createdRole} account for {createdEmail}!";
+                ResetForm();
+                await LoadUsersAsync();
+            }
+            else
+            {
+                var errorText = await response.Content.ReadAsStringAsync();
+                errorMessage = $"Failed to create user: {errorText}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An error occurred: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

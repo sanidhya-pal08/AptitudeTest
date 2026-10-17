@@ -14,6 +14,7 @@ namespace AptitudeTest.Domain.Entities
         public int? OverallScore { get; set; }
         public TestStatus Status { get; set; } // enum: Incomplete, Completed
         public bool NegativeMarkingEnabled { get; set; }
+        public DateTime? CompletedAt { get; set; }
 
         public Guid CreatedByAdminUserId { get; set; }
         public string TopicsIncluded { get; set; } = string.Empty; // JSON

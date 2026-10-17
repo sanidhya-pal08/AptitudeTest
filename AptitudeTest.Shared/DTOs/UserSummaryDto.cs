@@ -1,0 +1,12 @@
+using System;
+
+namespace AptitudeTest.Shared.DTOs
+{
+    public class UserSummaryDto
+    {
+        public Guid UserId { get; set; }
+        public string Email { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public string TenantId { get; set; } = string.Empty;
+    }
+}

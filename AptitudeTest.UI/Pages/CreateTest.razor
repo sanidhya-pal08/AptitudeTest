@@ -213,12 +213,27 @@
     {
         try
         {
-            candidates = await Http.GetFromJsonAsync<List<CandidateSummaryDto>>("api/Admin/Candidates") ?? new();
+            var response = await Http.GetAsync("api/Admin/Candidates");
+            if (response.IsSuccessStatusCode)
+            {
+                candidates = await response.Content.ReadFromJsonAsync<List<CandidateSummaryDto>>() ?? new();
+            }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                statusMessage = "Your login session has expired. Please sign out and sign back in to assign tests.";
+                isError = true;
+            }
+            else
+            {
+                var err = await response.Content.ReadAsStringAsync();
+                statusMessage = "Could not load candidate list: " + err;
+                isError = true;
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // Fallback for development if API not ready
-            candidates.Add(new CandidateSummaryDto { UserId = Guid.NewGuid(), Email = "user@test.com", Level = "Beginner", TenantId = "DefaultTenant" });
+            statusMessage = "Error connecting to server: " + ex.Message;
+            isError = true;
         }
         finally
         {
@@ -270,8 +285,13 @@
             var response = await Http.PostAsJsonAsync("api/Test/Assign", request);
             if (response.IsSuccessStatusCode)
             {
-                statusMessage = "Test successfully generated and assigned to " + selectedCandidates.Count + " candidates!";
+                statusMessage = "Test successfully generated and assigned to " + selectedCandidates.Count + " candidate(s)!";
                 isError = false;
+            }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                statusMessage = "Your login session has expired. Please sign out and sign in again.";
+                isError = true;
             }
             else
             {

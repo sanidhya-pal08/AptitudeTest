@@ -14,6 +14,6 @@ namespace AptitudeTest.Shared.DTOs
         public List<QuestionOptionDto> Options { get; set; } = new();
         public Guid? CorrectAnswerId { get; set; }
         public string? Explanation { get; set; }
-        public string Status { get; set; }
+        public bool Status { get; set; } = true;
     }
 }

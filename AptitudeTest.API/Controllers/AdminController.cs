@@ -31,5 +31,19 @@ namespace AptitudeTest.API.Controllers
                 return StatusCode(500, new { Error = "An error occurred fetching candidates." });
             }
         }
+
+        [HttpGet("Users")]
+        public async Task<IActionResult> GetUsers()
+        {
+            try
+            {
+                var users = await _adminService.GetAllUsersAsync();
+                return Ok(users);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = "An error occurred fetching users." });
+            }
+        }
     }
 }
