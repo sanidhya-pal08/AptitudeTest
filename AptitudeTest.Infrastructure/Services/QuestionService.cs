@@ -207,7 +207,7 @@ namespace AptitudeTest.Infrastructure.Services
                     continue;
                 }
 
-                // Validation 3: Correct Option
+                // Validation 3: Correct Option  // make it stricter
                 int correctIndex = -1;
                 var normalizedAns = ansStr.Trim().ToUpperInvariant();
 

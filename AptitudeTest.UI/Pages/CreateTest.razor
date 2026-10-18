@@ -42,9 +42,10 @@
                             var c = candidates.FirstOrDefault(x => x.UserId == id);
                             if (c != null)
                             {
-                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-brand-50 text-brand-dark border border-brand-200">
+                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-sm">
+                                    <i class="ph-fill ph-check-circle text-emerald-600 mr-1.5"></i>
                                     @c.Email
-                                    <button @onclick="() => ToggleCandidate(id)" class="ml-2 text-brand hover:text-brand-dark"><i class="ph ph-x"></i></button>
+                                    <button @onclick="() => ToggleCandidate(id)" class="ml-2 text-emerald-600 hover:text-emerald-900"><i class="ph ph-x"></i></button>
                                 </span>
                             }
                         }
@@ -147,10 +148,21 @@
     <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
             <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                <h3 class="text-lg font-bold text-slate-800 flex items-center space-x-2">
-                    <i class="ph ph-users text-brand"></i>
-                    <span>Select Target Candidates</span>
-                </h3>
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                        <i class="ph ph-users text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800">Select Target Candidates</h3>
+                        <p class="text-xs text-slate-500">Pick candidates who should receive this test</p>
+                    </div>
+                    @if (selectedCandidates.Any())
+                    {
+                        <span class="text-xs font-bold px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200">
+                            @selectedCandidates.Count Selected
+                        </span>
+                    }
+                </div>
                 <button @onclick="() => showCandidateModal = false" class="text-slate-400 hover:text-slate-600"><i class="ph ph-x text-xl"></i></button>
             </div>
             
@@ -164,15 +176,19 @@
                             {
                                 bool isSelected = selectedCandidates.Contains(candidate.UserId);
                                 <div @onclick="() => ToggleCandidate(candidate.UserId)" 
-                                     class="p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 @(isSelected ? "border-red-500 bg-red-50/30" : "border-brand bg-white hover:bg-brand-50/30")">
+                                     class="p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 @(isSelected ? "border-emerald-500 bg-emerald-50/50 shadow-sm" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50")">
                                     <div class="flex justify-between items-start">
                                         <div>
-                                            <p class="text-sm font-semibold @(isSelected ? "text-red-700" : "text-brand-dark")">@candidate.Email</p>
-                                            <p class="text-xs @(isSelected ? "text-red-500/70" : "text-slate-500") mt-1">Level: @candidate.Level</p>
+                                            <p class="text-sm font-semibold @(isSelected ? "text-emerald-900" : "text-slate-800")">@candidate.Email</p>
+                                            <p class="text-xs @(isSelected ? "text-emerald-600 font-medium" : "text-slate-500") mt-1">Level: @candidate.Level</p>
                                         </div>
                                         @if (isSelected)
                                         {
-                                            <i class="ph-fill ph-check-circle text-red-500 text-lg"></i>
+                                            <i class="ph-fill ph-check-circle text-emerald-600 text-xl"></i>
+                                        }
+                                        else
+                                        {
+                                            <i class="ph ph-circle text-slate-300 text-xl"></i>
                                         }
                                     </div>
                                 </div>
@@ -183,7 +199,7 @@
             </div>
             
             <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-                <button @onclick="() => showCandidateModal = false" class="bg-brand hover:bg-brand-dark text-white px-6 py-2 rounded-lg text-sm font-semibold transition-colors">Done</button>
+                <button @onclick="() => showCandidateModal = false" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm">Done</button>
             </div>
         </div>
     </div>

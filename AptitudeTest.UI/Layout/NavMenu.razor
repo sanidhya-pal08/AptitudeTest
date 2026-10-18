@@ -34,6 +34,11 @@
 
         <AuthorizeView Roles="Admin">
             <Authorized>
+                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="question-bank" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                    <i class="ph ph-books text-xl"></i>
+                    <span>Question Bank</span>
+                </NavLink>
+
                 <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin/create-user" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-user-plus text-xl"></i>
                     <span>Create User</span>
@@ -42,15 +47,6 @@
                 <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin/create-test" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-plus-circle text-xl"></i>
                     <span>Assign Test</span>
-                </NavLink>
-            </Authorized>
-        </AuthorizeView>
-
-        <AuthorizeView>
-            <Authorized>
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="question-bank" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
-                    <i class="ph ph-books text-xl"></i>
-                    <span>Question Bank</span>
                 </NavLink>
             </Authorized>
         </AuthorizeView>

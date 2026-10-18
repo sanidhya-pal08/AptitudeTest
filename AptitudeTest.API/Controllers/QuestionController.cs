@@ -7,7 +7,7 @@ namespace AptitudeTest.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize] // All endpoints require authentication
+    [Authorize(Roles = "Admin")] // Only Admins have access to the question bank
     public class QuestionController : ControllerBase
     {
         private readonly IQuestionService _questionService;
