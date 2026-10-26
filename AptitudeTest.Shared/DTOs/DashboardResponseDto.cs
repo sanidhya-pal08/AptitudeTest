@@ -34,5 +34,7 @@ namespace AptitudeTest.Shared.DTOs
         public int Score { get; set; }
         public int TotalQuestions { get; set; }
         public TimeSpan? TimeTaken { get; set; }
+        public int TimeLimitMinutes { get; set; } = 45;
+        public bool IsAutoSubmitted { get; set; }
     }
 }

@@ -37,9 +37,14 @@
                         <span class="px-3 py-1 bg-blue-50 text-blue-600 rounded-full text-xs font-semibold uppercase tracking-wider">
                             @test.Status
                         </span>
-                        <span class="text-sm font-medium text-slate-500 flex items-center">
-                            <i class="ph ph-question text-lg mr-1"></i> @test.NumberOfQuestions Qs
-                        </span>
+                        <div class="flex items-center space-x-3 text-sm font-medium text-slate-500">
+                            <span class="flex items-center">
+                                <i class="ph ph-timer text-lg mr-1 text-slate-400"></i> @(test.TimeLimitMinutes > 0 ? test.TimeLimitMinutes : 45) min
+                            </span>
+                            <span class="flex items-center">
+                                <i class="ph ph-question text-lg mr-1 text-slate-400"></i> @test.NumberOfQuestions Qs
+                            </span>
+                        </div>
                     </div>
                     
                     <h3 class="text-xl font-bold text-slate-800 mb-2">

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using AptitudeTest.Shared.Constants;
 
 namespace AptitudeTest.Shared.DTOs
 {
@@ -12,5 +14,9 @@ namespace AptitudeTest.Shared.DTOs
         public int MediumCount { get; set; }
         public int HardCount { get; set; }
         public bool NegativeMarkingEnabled { get; set; }
+
+        [Range(TestConfigurationConstants.MinTimeLimitMinutes, TestConfigurationConstants.MaxTimeLimitMinutes,
+               ErrorMessage = "Time limit must be between 5 and 180 minutes.")]
+        public int TimeLimitMinutes { get; set; } = TestConfigurationConstants.DefaultTimeLimitMinutes;
     }
 }

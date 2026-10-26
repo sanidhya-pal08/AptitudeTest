@@ -82,10 +82,15 @@
                     <h2>3. Test Configuration</h2>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
                     <div>
                         <label class="block text-sm font-medium text-slate-700 mb-2">Total Questions (10-100)</label>
                         <input type="number" @bind="request.TotalQuestions" min="10" max="100" class="w-full border-slate-200 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand-200 focus:ring-opacity-50 text-sm py-2.5" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-2">Time Limit (Minutes)</label>
+                        <input type="number" @bind="request.TimeLimitMinutes" min="5" max="180" class="w-full border-slate-200 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand-200 focus:ring-opacity-50 text-sm py-2.5" />
+                        <span class="text-xs text-slate-400 mt-1 block">5 to 180 minutes</span>
                     </div>
                     <div class="flex items-center h-full pt-6">
                         <label class="flex items-center space-x-3 cursor-pointer">
@@ -283,6 +288,8 @@
                selectedTopics.Any() &&
                request.TotalQuestions >= 10 &&
                request.TotalQuestions <= 100 &&
+               request.TimeLimitMinutes >= 5 &&
+               request.TimeLimitMinutes <= 180 &&
                (request.EasyCount + request.MediumCount + request.HardCount == request.TotalQuestions);
     }
 

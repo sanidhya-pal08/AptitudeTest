@@ -34,15 +34,15 @@
                             <i class="ph ph-list-numbers"></i>
                             <span>Questions</span>
                         </div>
-                        <div class="text-xl font-bold text-slate-800">20</div>
+                        <div class="text-xl font-bold text-slate-800">@(TestDetails?.TotalQuestions > 0 ? TestDetails.TotalQuestions : 20)</div>
                     </div>
                     
                     <div class="bg-slate-50 rounded-xl p-4 border border-slate-100">
                         <div class="text-slate-500 text-xs font-medium mb-1 flex items-center space-x-1">
                             <i class="ph ph-timer"></i>
-                            <span>Est. Time</span>
+                            <span>Time Limit</span>
                         </div>
-                        <div class="text-xl font-bold text-slate-800">45 Min</div>
+                        <div class="text-xl font-bold text-slate-800">@(TestDetails?.TimeLimitMinutes > 0 ? $"{TestDetails.TimeLimitMinutes} Min" : "45 Min")</div>
                     </div>
                 </div>
                 

@@ -11,5 +11,7 @@ namespace AptitudeTest.Shared.DTOs
         public decimal Percentage { get; set; }
         public int PointsEarned { get; set; }
         public string NewLevel { get; set; } = string.Empty;
+        public bool IsAutoSubmitted { get; set; }
+        public int TimeLimitMinutes { get; set; }
     }
 }

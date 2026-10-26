@@ -60,6 +60,10 @@ namespace AptitudeTest.Infrastructure.Data
                 .HasForeignKey(tq => tq.QuestionId)
                 .OnDelete(DeleteBehavior.NoAction);
 
+            modelBuilder.Entity<Test>()
+                .Property(t => t.TimeLimitMinutes)
+                .HasDefaultValue(45);
+
             // Apply Global Query Filters for Multitenancy
             foreach (var entityType in modelBuilder.Model.GetEntityTypes())
             {
@@ -97,4 +101,3 @@ namespace AptitudeTest.Infrastructure.Data
         }
     }
 }
-

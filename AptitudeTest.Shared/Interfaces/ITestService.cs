@@ -1,6 +1,7 @@
 using AptitudeTest.Shared.DTOs;
 using System.Threading.Tasks;
 using System;
+using System.Collections.Generic;
 
 namespace AptitudeTest.Shared.Interfaces
 {
@@ -8,8 +9,8 @@ namespace AptitudeTest.Shared.Interfaces
     {
         Task<string> CreateAndAssignTestAsync(CreateTestRequestDto request, Guid adminUserId);
         Task<TestResponseDto> GetTestForCandidateAsync(Guid testId, Guid candidateUserId);
-                Task<List<TestResponseDto>> GetAssignedTestsAsync(Guid candidateUserId);
+        Task<List<TestResponseDto>> GetAssignedTestsAsync(Guid candidateUserId);
         Task<TestResultDto> SubmitTestAsync(Guid testId, Guid candidateUserId, SubmitTestRequestDto request);
+        Task SaveProgressAnswerAsync(Guid testId, Guid candidateUserId, SaveAnswerRequestDto request);
     }
 }
-

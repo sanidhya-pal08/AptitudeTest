@@ -1,5 +1,6 @@
 using AptitudeTest.Shared.Interfaces;
 using AptitudeTest.Shared.Enums;
+
 namespace AptitudeTest.Domain.Entities
 {
     public class Test : IMustHaveTenant
@@ -12,9 +13,15 @@ namespace AptitudeTest.Domain.Entities
         public TimeSpan? ElapsedTime { get; set; }
         public decimal? PercentageScore { get; set; }
         public int? OverallScore { get; set; }
-        public TestStatus Status { get; set; } // enum: Incomplete, Completed
+        public TestStatus Status { get; set; }
         public bool NegativeMarkingEnabled { get; set; }
         public DateTime? CompletedAt { get; set; }
+
+        public int TimeLimitMinutes { get; set; } = 45;
+        public DateTime? StartedAt { get; set; }
+        public DateTime? DeadlineUtc { get; set; }
+        public bool IsAutoSubmitted { get; set; }
+        public string? CurrentAnswersJson { get; set; }
 
         public Guid CreatedByAdminUserId { get; set; }
         public string TopicsIncluded { get; set; } = string.Empty; // JSON
@@ -23,10 +30,4 @@ namespace AptitudeTest.Domain.Entities
 
         public ICollection<TestQuestion> AssignedQuestions { get; set; } = new List<TestQuestion>();
     }
-
-
 }
-
-
-
-

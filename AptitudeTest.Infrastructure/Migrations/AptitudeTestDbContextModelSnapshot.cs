@@ -113,8 +113,8 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("Status")
-                        .HasColumnType("int");
+                    b.Property<bool>("Status")
+                        .HasColumnType("bit");
 
                     b.Property<string>("SubTopic")
                         .IsRequired()
@@ -195,8 +195,17 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("CreatedByAdminUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CurrentAnswersJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DeadlineUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("DifficultyDistribution")
                         .IsRequired()
@@ -204,6 +213,9 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<TimeSpan?>("ElapsedTime")
                         .HasColumnType("time");
+
+                    b.Property<bool>("IsAutoSubmitted")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("NegativeMarkingEnabled")
                         .HasColumnType("bit");
@@ -224,12 +236,20 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("TimeLimitMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(45);
 
                     b.Property<string>("TopicsIncluded")
                         .IsRequired()

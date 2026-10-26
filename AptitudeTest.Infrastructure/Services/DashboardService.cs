@@ -136,7 +136,9 @@ namespace AptitudeTest.Infrastructure.Services
                     DominantDifficulty = dominantDiff,
                     Score = t.OverallScore ?? 0,
                     TotalQuestions = t.NumberOfQuestions,
-                    TimeTaken = t.ElapsedTime
+                    TimeTaken = t.ElapsedTime,
+                    TimeLimitMinutes = t.TimeLimitMinutes,
+                    IsAutoSubmitted = t.IsAutoSubmitted
                 };
             }).ToList();
 

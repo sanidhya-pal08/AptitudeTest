@@ -75,6 +75,24 @@ namespace AptitudeTest.API.Controllers
         }
         
         [Authorize]
+        [HttpPost("{id:guid}/answer")]
+        public async Task<IActionResult> SaveAnswer(Guid id, [FromBody] SaveAnswerRequestDto request)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                await _testService.SaveProgressAnswerAsync(id, Guid.Parse(userIdClaim), request);
+                return Ok();
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize]
         [HttpPost("{id:guid}/Submit")]
         public async Task<IActionResult> SubmitTest(Guid id, [FromBody] SubmitTestRequestDto request)
         {

@@ -1,5 +1,6 @@
 using AptitudeTest.Domain.Entities;
 using AptitudeTest.Infrastructure.Data;
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Enums;
 using AptitudeTest.Shared.Interfaces;
@@ -40,6 +41,12 @@ namespace AptitudeTest.Infrastructure.Services
             if (request.Topics == null || !request.Topics.Any())
                 throw new ArgumentException("At least one topic must be selected.");
 
+            int timeLimit = request.TimeLimitMinutes;
+            if (timeLimit < TestConfigurationConstants.MinTimeLimitMinutes || timeLimit > TestConfigurationConstants.MaxTimeLimitMinutes)
+            {
+                timeLimit = TestConfigurationConstants.DefaultTimeLimitMinutes;
+            }
+
             var tenantId = _tenantService.GetTenantId();
             if (string.IsNullOrEmpty(tenantId)) throw new InvalidOperationException("TenantId cannot be null.");
 
@@ -52,7 +59,6 @@ namespace AptitudeTest.Infrastructure.Services
             var mediumAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
             var hardAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
 
-            // Gracefully handle shortages by capping the requested count to what's actually available in the DB
             var actualEasyCount = Math.Min(request.EasyCount, easyAvailable.Count);
             var actualMediumCount = Math.Min(request.MediumCount, mediumAvailable.Count);
             var actualHardCount = Math.Min(request.HardCount, hardAvailable.Count);
@@ -115,6 +121,7 @@ namespace AptitudeTest.Infrastructure.Services
                     NumberOfQuestions = selectedQuestions.Count,
                     Status = TestStatus.Assigned,
                     NegativeMarkingEnabled = request.NegativeMarkingEnabled,
+                    TimeLimitMinutes = timeLimit,
                     TopicsIncluded = JsonSerializer.Serialize(request.Topics),
                     QuestionsPerTopic = "auto",
                     DifficultyDistribution = $"E:{actualEasyCount},M:{actualMediumCount},H:{actualHardCount}"
@@ -149,11 +156,41 @@ namespace AptitudeTest.Infrastructure.Services
                 .FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
 
             if (test == null) throw new ArgumentException("Test not found.");
-            
+
+            // Lazy check if expired while candidate was away
+            if (await EnsureTestExpiryHandledAsync(test))
+            {
+                throw new InvalidOperationException("This assessment has expired and was automatically submitted.");
+            }
+
+            // On initial candidate start: snapshot start time & deadline
             if (test.Status == TestStatus.Assigned)
             {
                 test.Status = TestStatus.InProgress;
+                test.StartedAt = DateTime.UtcNow;
+                test.DeadlineUtc = test.StartedAt.Value.AddMinutes(test.TimeLimitMinutes);
                 await _context.SaveChangesAsync();
+            }
+
+            int remainingSeconds = 0;
+            if (test.DeadlineUtc.HasValue)
+            {
+                var diff = (int)(test.DeadlineUtc.Value - DateTime.UtcNow).TotalSeconds;
+                remainingSeconds = Math.Max(0, diff);
+            }
+            else
+            {
+                remainingSeconds = test.TimeLimitMinutes * 60;
+            }
+
+            Dictionary<Guid, Guid> savedAnswers = new();
+            if (!string.IsNullOrEmpty(test.CurrentAnswersJson))
+            {
+                try
+                {
+                    savedAnswers = JsonSerializer.Deserialize<Dictionary<Guid, Guid>>(test.CurrentAnswersJson) ?? new();
+                }
+                catch { }
             }
 
             return new TestResponseDto
@@ -163,6 +200,12 @@ namespace AptitudeTest.Infrastructure.Services
                 NumberOfQuestions = test.NumberOfQuestions,
                 Status = test.Status.ToString(),
                 NegativeMarkingEnabled = test.NegativeMarkingEnabled,
+                TimeLimitMinutes = test.TimeLimitMinutes,
+                StartedAt = test.StartedAt,
+                DeadlineUtc = test.DeadlineUtc,
+                ServerTimeUtc = DateTime.UtcNow,
+                RemainingSeconds = remainingSeconds,
+                SavedAnswers = savedAnswers,
                 Questions = test.AssignedQuestions.OrderBy(tq => tq.DisplayOrder).Select(tq => new TestQuestionDto
                 {
                     QuestionId = tq.QuestionId,
@@ -179,22 +222,74 @@ namespace AptitudeTest.Infrastructure.Services
             };
         }
 
-                public async Task<List<TestResponseDto>> GetAssignedTestsAsync(Guid candidateUserId)
+        public async Task<List<TestResponseDto>> GetAssignedTestsAsync(Guid candidateUserId)
         {
             var tests = await _context.Tests
+                .Include(t => t.AssignedQuestions)
+                    .ThenInclude(tq => tq.Question)
                 .Where(t => t.UserId == candidateUserId && t.Status != TestStatus.Completed)
                 .OrderByDescending(t => t.Id)
                 .ToListAsync();
 
-            return tests.Select(t => new TestResponseDto
+            var activeTests = new List<Test>();
+            foreach (var t in tests)
+            {
+                if (await EnsureTestExpiryHandledAsync(t))
+                {
+                    continue; // Skip finalized expired tests from pending list
+                }
+                activeTests.Add(t);
+            }
+
+            return activeTests.Select(t => new TestResponseDto
             {
                 Id = t.Id,
                 UserId = t.UserId,
                 NumberOfQuestions = t.NumberOfQuestions,
                 Status = t.Status.ToString(),
-                NegativeMarkingEnabled = t.NegativeMarkingEnabled, Topics = t.TopicsIncluded,
-                // We don't need questions for the summary list
+                NegativeMarkingEnabled = t.NegativeMarkingEnabled,
+                TimeLimitMinutes = t.TimeLimitMinutes,
+                StartedAt = t.StartedAt,
+                DeadlineUtc = t.DeadlineUtc,
+                Topics = t.TopicsIncluded
             }).ToList();
+        }
+
+        public async Task SaveProgressAnswerAsync(Guid testId, Guid candidateUserId, SaveAnswerRequestDto request)
+        {
+            var test = await _context.Tests
+                .FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
+
+            if (test == null || test.Status != TestStatus.InProgress) return;
+
+            // Reject autosave if past hard deadline
+            if (test.DeadlineUtc.HasValue && 
+                DateTime.UtcNow > test.DeadlineUtc.Value.AddSeconds(TestConfigurationConstants.SubmissionGracePeriodSeconds))
+            {
+                return;
+            }
+
+            var dict = new Dictionary<Guid, Guid>();
+            if (!string.IsNullOrEmpty(test.CurrentAnswersJson))
+            {
+                try
+                {
+                    dict = JsonSerializer.Deserialize<Dictionary<Guid, Guid>>(test.CurrentAnswersJson) ?? new();
+                }
+                catch { }
+            }
+
+            if (request.SelectedOptionId.HasValue && request.SelectedOptionId.Value != Guid.Empty)
+            {
+                dict[request.QuestionId] = request.SelectedOptionId.Value;
+            }
+            else
+            {
+                dict.Remove(request.QuestionId);
+            }
+
+            test.CurrentAnswersJson = JsonSerializer.Serialize(dict);
+            await _context.SaveChangesAsync();
         }
 
         public async Task<TestResultDto> SubmitTestAsync(Guid testId, Guid candidateUserId, SubmitTestRequestDto request)
@@ -205,14 +300,50 @@ namespace AptitudeTest.Infrastructure.Services
                 .FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
 
             if (test == null) throw new ArgumentException("Test not found.");
-            if (test.Status == TestStatus.Completed) throw new InvalidOperationException("Test already completed.");
+
+            // Idempotent return: If already completed, gracefully return previously computed results
+            if (test.Status == TestStatus.Completed)
+            {
+                var profileExisting = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == candidateUserId);
+                return new TestResultDto
+                {
+                    TotalQuestions = test.NumberOfQuestions,
+                    CorrectAnswers = test.OverallScore ?? 0,
+                    FinalScore = test.OverallScore ?? 0,
+                    Percentage = test.PercentageScore ?? 0,
+                    PointsEarned = (test.OverallScore ?? 0) * 1,
+                    NewLevel = profileExisting?.Level.ToString() ?? "Beginner",
+                    IsAutoSubmitted = test.IsAutoSubmitted,
+                    TimeLimitMinutes = test.TimeLimitMinutes
+                };
+            }
+
+            // Fallback to saved answers if client submitted empty dictionary
+            var finalAnswers = request.Answers;
+            if ((finalAnswers == null || finalAnswers.Count == 0) && !string.IsNullOrEmpty(test.CurrentAnswersJson))
+            {
+                try
+                {
+                    finalAnswers = JsonSerializer.Deserialize<Dictionary<Guid, Guid>>(test.CurrentAnswersJson) ?? new();
+                }
+                catch { }
+            }
+            finalAnswers ??= new Dictionary<Guid, Guid>();
+
+            // Check hard deadline enforcement with grace period
+            bool isTimeout = request.IsAutoSubmitted;
+            if (test.DeadlineUtc.HasValue &&
+                DateTime.UtcNow > test.DeadlineUtc.Value.AddSeconds(TestConfigurationConstants.SubmissionGracePeriodSeconds))
+            {
+                isTimeout = true;
+            }
 
             int correctAnswers = 0;
             int incorrectAnswers = 0;
 
             foreach (var tq in test.AssignedQuestions)
             {
-                if (request.Answers.TryGetValue(tq.QuestionId, out var selectedOptionId))
+                if (finalAnswers.TryGetValue(tq.QuestionId, out var selectedOptionId))
                 {
                     if (selectedOptionId == tq.Question.CorrectAnswerId) correctAnswers++;
                     else incorrectAnswers++;
@@ -223,13 +354,14 @@ namespace AptitudeTest.Infrastructure.Services
             if (test.NegativeMarkingEnabled) score -= (incorrectAnswers * 0.25m);
             if (score < 0) score = 0;
 
-            decimal percentage = (score / test.NumberOfQuestions) * 100m;
+            decimal percentage = test.NumberOfQuestions > 0 ? (score / test.NumberOfQuestions) * 100m : 0m;
 
             test.OverallScore = (int)Math.Round(score);
             test.PercentageScore = percentage;
-            test.ElapsedTime = request.TimeTaken;
+            test.ElapsedTime = test.StartedAt.HasValue ? (DateTime.UtcNow - test.StartedAt.Value) : request.TimeTaken;
             test.Status = TestStatus.Completed;
             test.CompletedAt = DateTime.UtcNow;
+            test.IsAutoSubmitted = isTimeout;
 
             var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == candidateUserId);
             int pointsEarned = correctAnswers * 1;
@@ -250,13 +382,72 @@ namespace AptitudeTest.Infrastructure.Services
                 FinalScore = score,
                 Percentage = percentage,
                 PointsEarned = pointsEarned,
-                NewLevel = profile?.Level.ToString() ?? "Beginner"
+                NewLevel = profile?.Level.ToString() ?? "Beginner",
+                IsAutoSubmitted = isTimeout,
+                TimeLimitMinutes = test.TimeLimitMinutes
             };
+        }
+
+        private async Task<bool> EnsureTestExpiryHandledAsync(Test test)
+        {
+            if (test.Status != TestStatus.InProgress || !test.StartedAt.HasValue || !test.DeadlineUtc.HasValue)
+            {
+                return false;
+            }
+
+            var hardDeadline = test.DeadlineUtc.Value.AddSeconds(TestConfigurationConstants.SubmissionGracePeriodSeconds);
+            if (DateTime.UtcNow <= hardDeadline)
+            {
+                return false;
+            }
+
+            // Test has expired without candidate manual submission: grade CurrentAnswersJson
+            var savedAnswers = new Dictionary<Guid, Guid>();
+            if (!string.IsNullOrEmpty(test.CurrentAnswersJson))
+            {
+                try
+                {
+                    savedAnswers = JsonSerializer.Deserialize<Dictionary<Guid, Guid>>(test.CurrentAnswersJson) ?? new();
+                }
+                catch { }
+            }
+
+            int correctAnswers = 0;
+            int incorrectAnswers = 0;
+
+            foreach (var tq in test.AssignedQuestions)
+            {
+                if (savedAnswers.TryGetValue(tq.QuestionId, out var selectedOptionId))
+                {
+                    if (selectedOptionId == tq.Question.CorrectAnswerId) correctAnswers++;
+                    else incorrectAnswers++;
+                }
+            }
+
+            decimal score = correctAnswers;
+            if (test.NegativeMarkingEnabled) score -= (incorrectAnswers * 0.25m);
+            if (score < 0) score = 0;
+
+            decimal percentage = test.NumberOfQuestions > 0 ? (score / test.NumberOfQuestions) * 100m : 0m;
+
+            test.OverallScore = (int)Math.Round(score);
+            test.PercentageScore = percentage;
+            test.ElapsedTime = TimeSpan.FromMinutes(test.TimeLimitMinutes);
+            test.Status = TestStatus.Completed;
+            test.CompletedAt = test.DeadlineUtc.Value;
+            test.IsAutoSubmitted = true;
+
+            var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == test.UserId);
+            int pointsEarned = correctAnswers * 1;
+            if (profile != null)
+            {
+                profile.Points += pointsEarned;
+                if (profile.Points > 1000) profile.Level = CandidateLevel.Expert;
+                else if (profile.Points > 300) profile.Level = CandidateLevel.Intermediate;
+            }
+
+            await _context.SaveChangesAsync();
+            return true;
         }
     }
 }
-
-
-
-
-
