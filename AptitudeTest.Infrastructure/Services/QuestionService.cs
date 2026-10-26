@@ -86,14 +86,16 @@ namespace AptitudeTest.Infrastructure.Services
             return _mapper.Map<QuestionResponseDto>(question);
         }
 
+        public const int MaxOptionCount = 5;
+
         public async Task<BulkQuestionUploadResultDto> BulkUploadQuestionsAsync(Stream fileStream, string fileName)
         {
             var errors = new List<string>();
+            var rowErrors = new List<BulkUploadRowErrorDto>();
             var validQuestions = new List<Question>();
             int totalProcessed = 0;
 
             var ext = Path.GetExtension(fileName).ToLowerInvariant();
-
             List<List<string>> rows = new();
 
             if (ext == ".xlsx" || ext == ".xls")
@@ -114,17 +116,59 @@ namespace AptitudeTest.Infrastructure.Services
                     }
                 }
             }
-            else // Default to CSV parsing
+            else // Default to CSV parsing with multi-line quote balancing
             {
                 using var reader = new StreamReader(fileStream, Encoding.UTF8);
+                var rowBuffer = new StringBuilder();
                 string? line;
+
                 while ((line = await reader.ReadLineAsync()) != null)
                 {
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-                    var cells = ParseCsvLine(line);
+                    if (rowBuffer.Length > 0)
+                    {
+                        rowBuffer.Append("\n");
+                    }
+                    rowBuffer.Append(line);
+
+                    // Count unescaped quotes to check if multi-line cell is balanced
+                    int quoteCount = 0;
+                    for (int i = 0; i < rowBuffer.Length; i++)
+                    {
+                        if (rowBuffer[i] == '\"')
+                        {
+                            quoteCount++;
+                        }
+                    }
+
+                    if (quoteCount % 2 != 0)
+                    {
+                        // Quote is not closed yet, continue reading next line into buffer
+                        continue;
+                    }
+
+                    var fullLine = rowBuffer.ToString();
+                    rowBuffer.Clear();
+
+                    if (string.IsNullOrWhiteSpace(fullLine)) continue;
+
+                    var cells = ParseCsvLine(fullLine);
                     if (cells.Any(c => !string.IsNullOrEmpty(c)))
                     {
                         rows.Add(cells);
+                    }
+                }
+
+                // If any trailing line left in buffer
+                if (rowBuffer.Length > 0)
+                {
+                    var trailing = rowBuffer.ToString();
+                    if (!string.IsNullOrWhiteSpace(trailing))
+                    {
+                        var cells = ParseCsvLine(trailing);
+                        if (cells.Any(c => !string.IsNullOrEmpty(c)))
+                        {
+                            rows.Add(cells);
+                        }
                     }
                 }
             }
@@ -135,12 +179,16 @@ namespace AptitudeTest.Infrastructure.Services
                 {
                     TotalProcessed = 0,
                     SuccessCount = 0,
-                    FailedCount = 0,
-                    Errors = new List<string> { "The uploaded file is empty." }
+                    FailedCount = 1,
+                    Errors = new List<string> { "The uploaded file is empty." },
+                    RowErrors = new List<BulkUploadRowErrorDto>
+                    {
+                        new BulkUploadRowErrorDto { RowNumber = 0, Column = "File", Message = "The uploaded file is empty." }
+                    }
                 };
             }
 
-            // Map Header Row
+            // Map Header Row by case-insensitive trimmed column name
             var headerRow = rows[0];
             var colMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
@@ -152,6 +200,53 @@ namespace AptitudeTest.Infrastructure.Services
                     colMap[normalizedHeader] = i;
                 }
             }
+
+            bool HasCol(params string[] aliases) => aliases.Any(colMap.ContainsKey);
+
+            // Validate mandatory header columns exist
+            var missingHeaders = new List<string>();
+            if (!HasCol("questiontext", "questionstatement", "question", "text")) missingHeaders.Add("QuestionText");
+            if (!HasCol("optiona", "option1", "a")) missingHeaders.Add("OptionA");
+            if (!HasCol("optionb", "option2", "b")) missingHeaders.Add("OptionB");
+            if (!HasCol("correctoption", "correctanswer", "answer", "correct")) missingHeaders.Add("CorrectOption");
+
+            if (missingHeaders.Any())
+            {
+                var missingMsg = $"Missing required column(s): {string.Join(", ", missingHeaders)}.";
+                return new BulkQuestionUploadResultDto
+                {
+                    TotalProcessed = 0,
+                    SuccessCount = 0,
+                    FailedCount = 1,
+                    Errors = new List<string> { $"Row 1 [Header]: {missingMsg}" },
+                    RowErrors = new List<BulkUploadRowErrorDto>
+                    {
+                        new BulkUploadRowErrorDto { RowNumber = 1, Column = "Header", Message = missingMsg }
+                    }
+                };
+            }
+
+            if (rows.Count <= 1)
+            {
+                return new BulkQuestionUploadResultDto
+                {
+                    TotalProcessed = 0,
+                    SuccessCount = 0,
+                    FailedCount = 1,
+                    Errors = new List<string> { "The uploaded file contains headers but no question data rows." },
+                    RowErrors = new List<BulkUploadRowErrorDto>
+                    {
+                        new BulkUploadRowErrorDto { RowNumber = 1, Column = "Data", Message = "The uploaded file contains headers but no question data rows." }
+                    }
+                };
+            }
+
+            // Pre-load existing active question texts for duplicate detection within current tenant
+            var existingQuestionTexts = new HashSet<string>(
+                await _context.Questions.Where(q => q.Status).Select(q => q.QuestionText.Trim()).ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            var batchSeenQuestionTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             // Process data rows starting from row 1
             for (int r = 1; r < rows.Count; r++)
@@ -172,80 +267,169 @@ namespace AptitudeTest.Infrastructure.Services
                     return string.Empty;
                 }
 
+                void AddRowError(string column, string message)
+                {
+                    errors.Add($"Row {rowNumber} [{column}]: {message}");
+                    rowErrors.Add(new BulkUploadRowErrorDto
+                    {
+                        RowNumber = rowNumber,
+                        Column = column,
+                        Message = message
+                    });
+                }
+
                 var qText = GetVal("questiontext", "questionstatement", "question", "text");
-                var optA = GetVal("optiona", "option1", "a");
-                var optB = GetVal("optionb", "option2", "b");
-                var optC = GetVal("optionc", "option3", "c");
-                var optD = GetVal("optiond", "option4", "d");
                 var ansStr = GetVal("correctoption", "correctanswer", "answer", "correct");
                 var diffStr = GetVal("difficulty", "level");
                 var catStr = GetVal("category");
                 var subTopicStr = GetVal("subtopic", "topic");
                 var explanation = GetVal("explanation", "solution", "reason", "notes");
 
+                // Dynamically read options up to MaxOptionCount
+                var rawOptions = new List<string>();
+                for (int i = 0; i < MaxOptionCount; i++)
+                {
+                    char letter = (char)('a' + i);
+                    var optVal = GetVal($"option{letter}", $"option{i + 1}", $"{letter}");
+                    rawOptions.Add(optVal);
+                }
+
                 // Skip if entire row is empty
-                if (string.IsNullOrWhiteSpace(qText) && string.IsNullOrWhiteSpace(optA) &&
-                    string.IsNullOrWhiteSpace(optB) && string.IsNullOrWhiteSpace(optC))
+                if (string.IsNullOrWhiteSpace(qText) && rawOptions.All(string.IsNullOrWhiteSpace))
                 {
                     continue;
                 }
 
                 totalProcessed++;
 
-                // Validation 1: Question Text
+                // 1. Question Text validation
                 if (string.IsNullOrWhiteSpace(qText))
                 {
-                    errors.Add($"Row {rowNumber}: Question text is required.");
+                    AddRowError("QuestionText", "Question text is required.");
                     continue;
                 }
 
-                // Validation 2: 4 Options
-                if (string.IsNullOrWhiteSpace(optA) || string.IsNullOrWhiteSpace(optB) ||
-                    string.IsNullOrWhiteSpace(optC) || string.IsNullOrWhiteSpace(optD))
+                // 2. Duplicate Question detection (within batch and against database)
+                var normalizedQText = qText.Trim();
+                if (batchSeenQuestionTexts.Contains(normalizedQText) || existingQuestionTexts.Contains(normalizedQText))
                 {
-                    errors.Add($"Row {rowNumber}: All 4 answer options (A, B, C, D) must be provided.");
+                    AddRowError("QuestionText", "Duplicate question statement already exists.");
                     continue;
                 }
 
-                // Validation 3: Correct Option  // make it stricter
-                int correctIndex = -1;
-                var normalizedAns = ansStr.Trim().ToUpperInvariant();
-
-                if (normalizedAns == "A" || normalizedAns == "1" || normalizedAns == "OPTION A" || normalizedAns == "OPT A") correctIndex = 0;
-                else if (normalizedAns == "B" || normalizedAns == "2" || normalizedAns == "OPTION B" || normalizedAns == "OPT B") correctIndex = 1;
-                else if (normalizedAns == "C" || normalizedAns == "3" || normalizedAns == "OPTION C" || normalizedAns == "OPT C") correctIndex = 2;
-                else if (normalizedAns == "D" || normalizedAns == "4" || normalizedAns == "OPTION D" || normalizedAns == "OPT D") correctIndex = 3;
-                else if (string.Equals(ansStr, optA, StringComparison.OrdinalIgnoreCase)) correctIndex = 0;
-                else if (string.Equals(ansStr, optB, StringComparison.OrdinalIgnoreCase)) correctIndex = 1;
-                else if (string.Equals(ansStr, optC, StringComparison.OrdinalIgnoreCase)) correctIndex = 2;
-                else if (string.Equals(ansStr, optD, StringComparison.OrdinalIgnoreCase)) correctIndex = 3;
-
-                if (correctIndex < 0 || correctIndex > 3)
-                {
-                    errors.Add($"Row {rowNumber}: Correct Option '{ansStr}' is invalid. Please specify A, B, C, or D.");
-                    continue;
-                }
-
-                // Parse Difficulty
-                var difficulty = Difficulty.Medium;
+                // 3. Difficulty validation (must be Easy, Medium, or Hard)
+                Difficulty difficulty;
                 var normDiff = diffStr.Trim().ToLowerInvariant();
                 if (normDiff == "easy" || normDiff == "0") difficulty = Difficulty.Easy;
+                else if (normDiff == "medium" || normDiff == "1" || string.IsNullOrWhiteSpace(normDiff)) difficulty = Difficulty.Medium;
                 else if (normDiff == "hard" || normDiff == "2") difficulty = Difficulty.Hard;
-                else difficulty = Difficulty.Medium;
-
-                // Build entities
-                var qId = Guid.NewGuid();
-                var optIds = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
-                var optTexts = new[] { optA, optB, optC, optD };
-
-                var options = new List<QuestionOption>();
-                for (int i = 0; i < 4; i++)
+                else
                 {
-                    options.Add(new QuestionOption
+                    AddRowError("Difficulty", $"Difficulty '{diffStr}' is invalid. Allowed values: Easy, Medium, Hard.");
+                    continue;
+                }
+
+                // 4. Option Slots & Gap Validation
+                int lastFilledIndex = -1;
+                for (int i = rawOptions.Count - 1; i >= 0; i--)
+                {
+                    if (!string.IsNullOrWhiteSpace(rawOptions[i]))
                     {
-                        Id = optIds[i],
+                        lastFilledIndex = i;
+                        break;
+                    }
+                }
+
+                if (lastFilledIndex < 1)
+                {
+                    AddRowError("OptionB", "A question must have at least 2 options (OptionA and OptionB).");
+                    continue;
+                }
+
+                // Check for gaps prior to lastFilledIndex
+                bool hasGap = false;
+                for (int i = 0; i < lastFilledIndex; i++)
+                {
+                    if (string.IsNullOrWhiteSpace(rawOptions[i]))
+                    {
+                        char missingLetter = (char)('A' + i);
+                        AddRowError($"Option{missingLetter}", $"Option gap detected: Option{missingLetter} cannot be empty when later options are provided.");
+                        hasGap = true;
+                        break;
+                    }
+                }
+                if (hasGap) continue;
+
+                int optionCount = lastFilledIndex + 1;
+
+                // 5. Infer Question Type & Validate Option Count (Must be 2, 4, or 5)
+                List<string> filledOptions = rawOptions.Take(optionCount).Select(o => o.Trim()).ToList();
+
+                if (optionCount == 3)
+                {
+                    AddRowError("OptionD", "3-option questions are not supported. Questions must have 2 (True/False), 4, or 5 options.");
+                    continue;
+                }
+
+                if (optionCount == 2)
+                {
+                    bool isTrueFalse = (string.Equals(filledOptions[0], "true", StringComparison.OrdinalIgnoreCase) &&
+                                        string.Equals(filledOptions[1], "false", StringComparison.OrdinalIgnoreCase)) ||
+                                       (string.Equals(filledOptions[0], "false", StringComparison.OrdinalIgnoreCase) &&
+                                        string.Equals(filledOptions[1], "true", StringComparison.OrdinalIgnoreCase));
+
+                    if (!isTrueFalse)
+                    {
+                        AddRowError("OptionA", $"2-option questions must be True/False (found '{filledOptions[0]}' and '{filledOptions[1]}'). Standard MCQs require 4 or 5 options.");
+                        continue;
+                    }
+                }
+
+                // 6. Duplicate option text within the same question
+                var distinctOptionCheck = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                bool hasDuplicateOption = false;
+                for (int i = 0; i < filledOptions.Count; i++)
+                {
+                    if (!distinctOptionCheck.Add(filledOptions[i]))
+                    {
+                        char colLetter = (char)('A' + i);
+                        AddRowError($"Option{colLetter}", $"Duplicate option text '{filledOptions[i]}' detected. All options within a question must be distinct.");
+                        hasDuplicateOption = true;
+                        break;
+                    }
+                }
+                if (hasDuplicateOption) continue;
+
+                // 7. Correct Option Validation
+                if (string.IsNullOrWhiteSpace(ansStr))
+                {
+                    AddRowError("CorrectOption", "Correct option is required.");
+                    continue;
+                }
+
+                int correctIndex = ResolveCorrectOptionIndex(ansStr, filledOptions, optionCount);
+                if (correctIndex < 0 || correctIndex >= optionCount)
+                {
+                    string validHints = optionCount == 2 ? "A, B, True, or False" :
+                                        optionCount == 4 ? "A, B, C, or D" : "A, B, C, D, or E";
+                    AddRowError("CorrectOption", $"Correct Option '{ansStr}' is invalid for this {optionCount}-option question. Expected {validHints}.");
+                    continue;
+                }
+
+                // 8. Construct Entities
+                var qId = Guid.NewGuid();
+                var optIds = new List<Guid>();
+                var questionOptions = new List<QuestionOption>();
+
+                for (int i = 0; i < filledOptions.Count; i++)
+                {
+                    var optId = Guid.NewGuid();
+                    optIds.Add(optId);
+                    questionOptions.Add(new QuestionOption
+                    {
+                        Id = optId,
                         QuestionId = qId,
-                        OptionText = optTexts[i],
+                        OptionText = filledOptions[i],
                         DisplayOrder = i + 1
                     });
                 }
@@ -260,10 +444,11 @@ namespace AptitudeTest.Infrastructure.Services
                     CorrectAnswerId = optIds[correctIndex],
                     Explanation = explanation,
                     Status = true,
-                    Options = options
+                    Options = questionOptions
                 };
 
                 validQuestions.Add(question);
+                batchSeenQuestionTexts.Add(normalizedQText);
             }
 
             // Save valid questions to database
@@ -277,9 +462,49 @@ namespace AptitudeTest.Infrastructure.Services
             {
                 TotalProcessed = totalProcessed,
                 SuccessCount = validQuestions.Count,
-                FailedCount = errors.Count,
-                Errors = errors
+                FailedCount = rowErrors.Count,
+                Errors = errors,
+                RowErrors = rowErrors
             };
+        }
+
+        private static int ResolveCorrectOptionIndex(string ansStr, List<string> options, int optionCount)
+        {
+            var trimmed = ansStr.Trim();
+            var upper = trimmed.ToUpperInvariant();
+
+            // Match by single letter (A through E depending on optionCount)
+            if (upper.Length == 1 && upper[0] >= 'A' && upper[0] < ('A' + optionCount))
+            {
+                return upper[0] - 'A';
+            }
+
+            // Match by "OptionX", "Option X", "OptX", or "Opt X" (with or without space)
+            if (upper.StartsWith("OPTION") || upper.StartsWith("OPT"))
+            {
+                var suffix = upper.Replace("OPTION", "").Replace("OPT", "").Trim();
+                if (suffix.Length == 1 && suffix[0] >= 'A' && suffix[0] < ('A' + optionCount))
+                {
+                    return suffix[0] - 'A';
+                }
+            }
+
+            // Match by 1-based number (1 to optionCount)
+            if (int.TryParse(trimmed, out int num) && num >= 1 && num <= optionCount)
+            {
+                return num - 1;
+            }
+
+            // Match by exact option text (case-insensitive) - handles "True" / "False" or full option string
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (string.Equals(trimmed, options[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private static string NormalizeColumnName(string name)

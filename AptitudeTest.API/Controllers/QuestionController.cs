@@ -94,10 +94,10 @@ namespace AptitudeTest.API.Controllers
         [HttpGet("sample-csv")]
         public IActionResult GetSampleCsv()
         {
-            var csv = "Difficulty,Category,SubTopic,QuestionText,OptionA,OptionB,OptionC,OptionD,CorrectOption,Explanation\r\n" +
-                      "Easy,Quantitative Aptitude,Percentages,\"What is 15% of 200?\",20,30,40,25,B,\"15% of 200 = (15 / 100) * 200 = 30.\"\r\n" +
-                      "Medium,Quantitative Aptitude,Algebra,\"If 2x + 5 = 15, what is the value of x?\",3,4,5,6,C,\"Subtract 5 to get 2x = 10, then divide by 2 to get x = 5.\"\r\n" +
-                      "Hard,Logical Reasoning,Logical Reasoning,\"If all roses are flowers and some flowers fade quickly, do all roses fade quickly?\",Yes,No,Cannot be determined,Never,B,\"Only some flowers fade quickly, which does not guarantee that roses do.\"\r\n";
+            var csv = "Difficulty,Category,SubTopic,QuestionText,OptionA,OptionB,OptionC,OptionD,OptionE,CorrectOption,Explanation\r\n" +
+                      "Hard,Quantitative Aptitude,Combinatorics,\"In how many ways can 5 books be arranged on a shelf?\",24,60,120,240,720,C,\"5! = 5 * 4 * 3 * 2 * 1 = 120.\"\r\n" +
+                      "Medium,Quantitative Aptitude,Algebra,\"If 2x + 5 = 15, what is the value of x?\",3,4,5,6,,C,\"Subtract 5 to get 2x = 10, then divide by 2 to get x = 5.\"\r\n" +
+                      "Easy,Verbal Ability,Grammar,\"The word 'quickly' is an adverb.\",True,False,,,,True,\"'Quickly' modifies verbs or adjectives, so it is an adverb.\"\r\n";
 
             var bytes = System.Text.Encoding.UTF8.GetBytes(csv);
             return File(bytes, "text/csv", "sample_questions.csv");

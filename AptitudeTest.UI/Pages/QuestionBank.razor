@@ -424,11 +424,38 @@
                 {
                     <div class="p-4 rounded-xl @(bulkResult.FailedCount > 0 ? "bg-amber-50 border border-amber-200" : "bg-emerald-50 border border-emerald-200") space-y-3">
                         <div class="flex items-center space-x-2 text-sm font-bold @(bulkResult.FailedCount > 0 ? "text-amber-800" : "text-emerald-800")">
-                            <i class="ph-fill @(bulkResult.FailedCount > 0 ? "ph-info" : "ph-check-circle") text-lg"></i>
-                            <span>Upload Results: @bulkResult.SuccessCount successfully imported out of @bulkResult.TotalProcessed rows</span>
+                            <i class="ph-fill @(bulkResult.FailedCount > 0 ? "ph-warning-circle" : "ph-check-circle") text-lg"></i>
+                            <span>Upload Results: @bulkResult.SuccessCount imported, @bulkResult.FailedCount rejected out of @bulkResult.TotalProcessed rows</span>
                         </div>
 
-                        @if (bulkResult.Errors.Any())
+                        @if (bulkResult.RowErrors.Any())
+                        {
+                            <div class="pt-2 border-t border-amber-200/60">
+                                <span class="text-xs font-bold text-rose-700 block mb-2">Row Validation Errors:</span>
+                                <div class="max-h-48 overflow-y-auto border border-rose-100 rounded-lg overflow-hidden shadow-sm">
+                                    <table class="w-full text-left text-xs bg-white">
+                                        <thead class="bg-rose-50 text-rose-800 font-bold border-b border-rose-100 sticky top-0">
+                                            <tr>
+                                                <th class="py-2 px-3 w-16">Row</th>
+                                                <th class="py-2 px-3 w-28">Column</th>
+                                                <th class="py-2 px-3">Message</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-rose-50">
+                                            @foreach (var err in bulkResult.RowErrors)
+                                            {
+                                                <tr class="hover:bg-rose-50/40">
+                                                    <td class="py-2 px-3 font-mono font-bold text-rose-700">#@err.RowNumber</td>
+                                                    <td class="py-2 px-3 font-mono text-slate-700 font-semibold">@err.Column</td>
+                                                    <td class="py-2 px-3 text-rose-600">@err.Message</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        }
+                        else if (bulkResult.Errors.Any())
                         {
                             <div class="space-y-1 max-h-36 overflow-y-auto pt-2 border-t border-amber-200/60">
                                 <span class="text-[11px] font-bold text-rose-700 block">Row Errors:</span>
@@ -465,9 +492,13 @@
                 </div>
 
                 <!-- Column Reference Guide -->
-                <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-100 text-xs text-slate-500 space-y-1">
-                    <span class="font-bold text-slate-700 block">Expected Columns:</span>
-                    <p class="font-mono text-[11px] text-slate-600">Difficulty, Category, SubTopic, QuestionText, OptionA, OptionB, OptionC, OptionD, CorrectOption, Explanation</p>
+                <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-100 text-xs text-slate-500 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-700 block">Expected Columns:</span>
+                        <span class="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-semibold border border-emerald-100">Supports 5-Opt, 4-Opt & True/False</span>
+                    </div>
+                    <p class="font-mono text-[11px] text-slate-600">Difficulty, Category, SubTopic, QuestionText, OptionA, OptionB, OptionC, OptionD, OptionE, CorrectOption, Explanation</p>
+                    <p class="text-[11px] text-slate-400">System automatically infers option count per row. OptionE is optional for 4-option & True/False rows.</p>
                 </div>
             </div>
 
@@ -743,10 +774,10 @@
 
     private async Task DownloadSampleTemplate()
     {
-        var csvContent = "Difficulty,Category,SubTopic,QuestionText,OptionA,OptionB,OptionC,OptionD,CorrectOption,Explanation\r\n" +
-                         "Easy,Quantitative Aptitude,Percentages,\"What is 15% of 200?\",20,30,40,25,B,\"15% of 200 = (15 / 100) * 200 = 30.\"\r\n" +
-                         "Medium,Quantitative Aptitude,Algebra,\"If 2x + 5 = 15, what is the value of x?\",3,4,5,6,C,\"Subtract 5 to get 2x = 10, then divide by 2 to get x = 5.\"\r\n" +
-                         "Hard,Logical Reasoning,Logical Reasoning,\"If all roses are flowers and some flowers fade quickly, do all roses fade quickly?\",Yes,No,Cannot be determined,Never,B,\"Only some flowers fade quickly, which does not guarantee that roses do.\"\r\n";
+        var csvContent = "Difficulty,Category,SubTopic,QuestionText,OptionA,OptionB,OptionC,OptionD,OptionE,CorrectOption,Explanation\r\n" +
+                         "Hard,Quantitative Aptitude,Combinatorics,\"In how many ways can 5 books be arranged on a shelf?\",24,60,120,240,720,C,\"5! = 5 * 4 * 3 * 2 * 1 = 120.\"\r\n" +
+                         "Medium,Quantitative Aptitude,Algebra,\"If 2x + 5 = 15, what is the value of x?\",3,4,5,6,,C,\"Subtract 5 to get 2x = 10, then divide by 2 to get x = 5.\"\r\n" +
+                         "Easy,Verbal Ability,Grammar,\"The word 'quickly' is an adverb.\",True,False,,,,True,\"'Quickly' modifies verbs or adjectives, so it is an adverb.\"\r\n";
         await JSRuntime.InvokeVoidAsync("downloadFileFromText", "sample_questions.csv", "text/csv", csvContent);
     }
 
