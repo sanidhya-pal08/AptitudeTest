@@ -141,6 +141,24 @@ namespace AptitudeTest.Infrastructure.Services
             };
         }
 
+        public async Task<bool> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword)
+        {
+            var user = await _userManager.FindByIdAsync(userId.ToString());
+            if (user == null)
+            {
+                throw new ArgumentException("User account not found.");
+            }
+
+            var result = await _userManager.ChangePasswordAsync(user, currentPassword, newPassword);
+            if (!result.Succeeded)
+            {
+                var errors = string.Join(" ", result.Errors.Select(e => e.Description));
+                throw new InvalidOperationException(errors);
+            }
+
+            return true;
+        }
+
         private string GenerateJwtToken(User user, string role)
         {
             var claims = new List<Claim>

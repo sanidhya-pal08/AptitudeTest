@@ -1,13 +1,24 @@
+@implements IDisposable
 @inject AuthenticationStateProvider AuthStateProvider
+@inject UserProfileStateService ProfileState
 @using System.Security.Claims
 
 <div class="w-64 h-screen flex flex-col bg-brand-sidebar border-r border-gray-100 flex-shrink-0">
     <!-- User Profile Area -->
     <div class="p-6 flex items-center space-x-3 mt-4">
-        <img src="https://ui-avatars.com/api/?name=User&background=random" class="w-12 h-12 rounded-full shadow-sm" alt="Profile" />
-        <div>
-            <h3 class="text-sm font-bold text-brand-dark">@userName</h3>
-            <p class="text-xs text-gray-500 mt-1">@roleMember • @levelText</p>
+        @if (!string.IsNullOrEmpty(ProfileState.CustomAvatar))
+        {
+            <img src="@ProfileState.CustomAvatar" class="w-12 h-12 rounded-full object-cover shadow-sm border border-slate-200 flex-shrink-0" alt="Profile" />
+        }
+        else
+        {
+            <div class="w-12 h-12 rounded-full @ProfileState.SelectedPresetGradient text-white font-bold text-sm flex items-center justify-center shadow-sm flex-shrink-0">
+                @ProfileState.Initials
+            </div>
+        }
+        <div class="min-w-0">
+            <h3 class="text-sm font-bold text-brand-dark truncate" title="@ProfileState.DisplayName">@ProfileState.DisplayName</h3>
+            <p class="text-xs text-gray-500 mt-0.5 truncate">@ProfileState.RoleText • @levelText</p>
         </div>
     </div>
 
@@ -77,27 +88,27 @@
 </div>
 
 @code {
-    private string userName = "Guest User";
-    private string roleMember = "Standard";
     private string levelText = "Level 1";
 
     protected override async Task OnInitializedAsync()
     {
+        ProfileState.OnChange += OnProfileChanged;
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
 
         if (user.Identity != null && user.Identity.IsAuthenticated)
         {
-            userName = user.Identity.Name ?? "User";
-            if (user.IsInRole("Admin"))
-            {
-                roleMember = "Admin Member";
-            }
-            else
-            {
-                roleMember = "Pro Member";
-            }
+            await ProfileState.InitializeAsync(user);
         }
     }
-}
 
+    private void OnProfileChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        ProfileState.OnChange -= OnProfileChanged;
+    }
+}

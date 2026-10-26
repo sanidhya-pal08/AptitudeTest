@@ -6,6 +6,7 @@ namespace AptitudeTest.Shared.Interfaces
     {
         Task<string> RegisterAsync(RegisterRequestDto request);
         Task<LoginResponseDto> LoginAsync(LoginRequestDto request);
+        Task<bool> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword);
     }
 }
 
