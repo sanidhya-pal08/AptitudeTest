@@ -18,7 +18,15 @@ namespace AptitudeTest.Shared.DTOs
         public DateTime? DeadlineUtc { get; set; }
         public DateTime ServerTimeUtc { get; set; }
         public int RemainingSeconds { get; set; }
+        public bool EnableIntegrityChecks { get; set; }
+        public bool DetectTabSwitch { get; set; }
+        public bool BlockCopyPaste { get; set; }
+        public bool RequireFullscreen { get; set; }
+        public int MaxWarnings { get; set; }
+        public int WarningCount { get; set; }
+        public bool IntegrityDisqualified { get; set; }
         public Dictionary<Guid, Guid> SavedAnswers { get; set; } = new();
+        public List<Guid> FlaggedQuestionIds { get; set; } = new();
         public List<TestQuestionDto> Questions { get; set; } = new();
     }
 }

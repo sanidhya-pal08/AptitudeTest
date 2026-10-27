@@ -109,6 +109,11 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("LockOptionOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("QuestionText")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -195,6 +200,11 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("BlockCopyPaste")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("datetime2");
 
@@ -207,6 +217,11 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<DateTime?>("DeadlineUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("DetectTabSwitch")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("DifficultyDistribution")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -214,14 +229,33 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<TimeSpan?>("ElapsedTime")
                         .HasColumnType("time");
 
+                    b.Property<bool>("EnableIntegrityChecks")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("FlaggedQuestionIdsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IntegrityDisqualified")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsAutoSubmitted")
                         .HasColumnType("bit");
+
+                    b.Property<int>("MaxWarnings")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(3);
 
                     b.Property<bool>("NegativeMarkingEnabled")
                         .HasColumnType("bit");
 
                     b.Property<int>("NumberOfQuestions")
                         .HasColumnType("int");
+
+                    b.Property<string>("OptionOrdersJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int?>("OverallScore")
                         .HasColumnType("int");
@@ -232,15 +266,39 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<decimal?>("PercentageScore")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("QuestionOrderJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("QuestionsPerTopic")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("RequireFullscreen")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("ShuffleOptions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("ShuffleQuestions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime?>("StartedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<string>("SubmissionReason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("Manual");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -258,11 +316,50 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("WarningCount")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerUserId");
 
                     b.ToTable("Tests");
+                });
+
+            modelBuilder.Entity("AptitudeTest.Domain.Entities.TestIntegrityEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("TestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("TimeSpentAwaySeconds")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime>("TimestampUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("WarningNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TestId");
+
+                    b.ToTable("TestIntegrityEvents");
                 });
 
             modelBuilder.Entity("AptitudeTest.Domain.Entities.TestQuestion", b =>
@@ -553,6 +650,17 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("AptitudeTest.Domain.Entities.TestIntegrityEvent", b =>
+                {
+                    b.HasOne("AptitudeTest.Domain.Entities.Test", "Test")
+                        .WithMany("IntegrityEvents")
+                        .HasForeignKey("TestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Test");
+                });
+
             modelBuilder.Entity("AptitudeTest.Domain.Entities.TestQuestion", b =>
                 {
                     b.HasOne("AptitudeTest.Domain.Entities.Question", "Question")
@@ -643,6 +751,8 @@ namespace AptitudeTest.Infrastructure.Migrations
             modelBuilder.Entity("AptitudeTest.Domain.Entities.Test", b =>
                 {
                     b.Navigation("AssignedQuestions");
+
+                    b.Navigation("IntegrityEvents");
                 });
 #pragma warning restore 612, 618
         }

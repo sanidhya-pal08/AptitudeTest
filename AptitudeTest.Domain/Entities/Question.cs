@@ -13,13 +13,9 @@ namespace AptitudeTest.Domain.Entities
         public List<string> ImageUrls { get; set; } = new();
         public Guid? CorrectAnswerId { get; set; } // FK to QuestionOption
         public string? Explanation { get; set; }
+        public bool LockOptionOrder { get; set; } = false;
         public bool Status { get; set; } = true;
 
         public ICollection<QuestionOption> Options { get; set; } = new List<QuestionOption>();
     }
-
 }
-
-
-
-

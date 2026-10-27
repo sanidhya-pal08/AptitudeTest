@@ -82,7 +82,7 @@
                     <h2>3. Test Configuration</h2>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
                     <div>
                         <label class="block text-sm font-medium text-slate-700 mb-2">Total Questions (10-100)</label>
                         <input type="number" @bind="request.TotalQuestions" min="10" max="100" class="w-full border-slate-200 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand-200 focus:ring-opacity-50 text-sm py-2.5" />
@@ -92,12 +92,68 @@
                         <input type="number" @bind="request.TimeLimitMinutes" min="5" max="180" class="w-full border-slate-200 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand-200 focus:ring-opacity-50 text-sm py-2.5" />
                         <span class="text-xs text-slate-400 mt-1 block">5 to 180 minutes</span>
                     </div>
-                    <div class="flex items-center h-full pt-6">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 mb-6 bg-slate-50 rounded-xl border border-slate-100">
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input type="checkbox" @bind="request.NegativeMarkingEnabled" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                        <span class="text-sm font-medium text-slate-700">Negative Marking (-0.25)</span>
+                    </label>
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input type="checkbox" @bind="request.ShuffleQuestions" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                        <span class="text-sm font-medium text-slate-700">Shuffle Questions</span>
+                    </label>
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input type="checkbox" @bind="request.ShuffleOptions" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                        <span class="text-sm font-medium text-slate-700">Shuffle Options</span>
+                    </label>
+                </div>
+
+                <!-- Integrity & Proctoring Deterrents -->
+                <div class="p-4 mb-6 rounded-xl border @(request.EnableIntegrityChecks ? "bg-indigo-50/40 border-indigo-200" : "bg-slate-50 border-slate-100") transition-colors">
+                    <div class="flex items-center justify-between mb-3">
                         <label class="flex items-center space-x-3 cursor-pointer">
-                            <input type="checkbox" @bind="request.NegativeMarkingEnabled" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
-                            <span class="text-sm font-medium text-slate-700">Enable Negative Marking</span>
+                            <input type="checkbox" @bind="request.EnableIntegrityChecks" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                            <span class="text-sm font-bold text-slate-800 flex items-center space-x-1.5">
+                                <i class="ph ph-shield-check text-brand text-lg"></i>
+                                <span>Enable Assessment Integrity Checks</span>
+                            </span>
                         </label>
+                        @if (request.EnableIntegrityChecks)
+                        {
+                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 text-brand-dark">Active</span>
+                        }
                     </div>
+                    <p class="text-xs text-slate-500 mb-4 ml-7 leading-relaxed">
+                        Enforces test fairness with automatic deterrents against switching tabs, leaving fullscreen, and copying content.
+                    </p>
+
+                    @if (request.EnableIntegrityChecks)
+                    {
+                        <div class="ml-7 space-y-4 pt-3 border-t border-indigo-100/70 animate-fade-in">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <label class="flex items-center space-x-2.5 cursor-pointer bg-white p-3 rounded-lg border border-slate-200 shadow-2xs">
+                                    <input type="checkbox" @bind="request.DetectTabSwitch" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                                    <span class="text-xs font-medium text-slate-700">Detect Tab Switch</span>
+                                </label>
+                                <label class="flex items-center space-x-2.5 cursor-pointer bg-white p-3 rounded-lg border border-slate-200 shadow-2xs">
+                                    <input type="checkbox" @bind="request.RequireFullscreen" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                                    <span class="text-xs font-medium text-slate-700">Require Fullscreen</span>
+                                </label>
+                                <label class="flex items-center space-x-2.5 cursor-pointer bg-white p-3 rounded-lg border border-slate-200 shadow-2xs">
+                                    <input type="checkbox" @bind="request.BlockCopyPaste" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                                    <span class="text-xs font-medium text-slate-700">Block Copy / Paste</span>
+                                </label>
+                            </div>
+
+                            <div class="flex items-center space-x-4 max-w-sm pt-1">
+                                <div class="flex-1">
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Max Warnings Before Disqualification (1-10)</label>
+                                    <input type="number" @bind="request.MaxWarnings" min="1" max="10" class="w-full border-slate-200 rounded-lg shadow-sm text-xs py-2 px-3 focus:border-brand" />
+                                </div>
+                            </div>
+                        </div>
+                    }
                 </div>
 
                 <div class="pt-4 border-t border-slate-100">
@@ -284,13 +340,22 @@
 
     private bool IsValid()
     {
-        return selectedCandidates.Any() &&
+        bool baseValid = selectedCandidates.Any() &&
                selectedTopics.Any() &&
                request.TotalQuestions >= 10 &&
                request.TotalQuestions <= 100 &&
                request.TimeLimitMinutes >= 5 &&
                request.TimeLimitMinutes <= 180 &&
                (request.EasyCount + request.MediumCount + request.HardCount == request.TotalQuestions);
+
+        if (!baseValid) return false;
+
+        if (request.EnableIntegrityChecks)
+        {
+            if (request.MaxWarnings < 1 || request.MaxWarnings > 10) return false;
+        }
+
+        return true;
     }
 
     private async Task AssignTest()

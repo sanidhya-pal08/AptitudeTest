@@ -22,6 +22,20 @@ namespace AptitudeTest.Domain.Entities
         public DateTime? DeadlineUtc { get; set; }
         public bool IsAutoSubmitted { get; set; }
         public string? CurrentAnswersJson { get; set; }
+        public string? FlaggedQuestionIdsJson { get; set; }
+        public string? QuestionOrderJson { get; set; }
+        public string? OptionOrdersJson { get; set; }
+        public bool ShuffleQuestions { get; set; } = true;
+        public bool ShuffleOptions { get; set; } = true;
+
+        public bool EnableIntegrityChecks { get; set; } = false;
+        public bool DetectTabSwitch { get; set; } = true;
+        public bool BlockCopyPaste { get; set; } = true;
+        public bool RequireFullscreen { get; set; } = true;
+        public int MaxWarnings { get; set; } = 3;
+        public int WarningCount { get; set; } = 0;
+        public bool IntegrityDisqualified { get; set; } = false;
+        public string SubmissionReason { get; set; } = "Manual"; // "Manual", "TimerExpiry", "IntegrityViolation"
 
         public Guid CreatedByAdminUserId { get; set; }
         public string TopicsIncluded { get; set; } = string.Empty; // JSON
@@ -29,5 +43,6 @@ namespace AptitudeTest.Domain.Entities
         public string DifficultyDistribution { get; set; } = string.Empty; // JSON
 
         public ICollection<TestQuestion> AssignedQuestions { get; set; } = new List<TestQuestion>();
+        public ICollection<TestIntegrityEvent> IntegrityEvents { get; set; } = new List<TestIntegrityEvent>();
     }
 }

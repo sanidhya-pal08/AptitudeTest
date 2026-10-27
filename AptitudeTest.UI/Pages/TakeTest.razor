@@ -1,9 +1,10 @@
 @page "/test/{TestId:guid}"
 @layout AptitudeTest.UI.Layout.EmptyLayout
-@implements IDisposable
+@implements IAsyncDisposable
 @using AptitudeTest.Shared.DTOs
 @using System.Threading
 @inject HttpClient Http
+@inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 @inject UserProfileStateService ProfileState
 @inject AuthenticationStateProvider AuthStateProvider
@@ -20,7 +21,15 @@ else if (isSubmitted && result != null)
 {
     <div class="h-screen flex items-center justify-center bg-slate-50 p-4">
         <div class="bg-white max-w-lg w-full rounded-2xl shadow-xl overflow-hidden animate-fade-in">
-            @if (result.IsAutoSubmitted)
+            @if (result.SubmissionReason == "IntegrityViolation" || result.IntegrityDisqualified)
+            {
+                <div class="bg-rose-600 text-white p-8 text-center">
+                    <i class="ph ph-shield-warning text-6xl mb-3"></i>
+                    <h2 class="text-3xl font-bold">Assessment Disqualified</h2>
+                    <p class="text-rose-100 text-sm mt-1">Submitted automatically due to repeated integrity violations.</p>
+                </div>
+            }
+            else if (result.IsAutoSubmitted)
             {
                 <div class="bg-amber-600 text-white p-8 text-center">
                     <i class="ph ph-clock-countdown text-6xl mb-3"></i>
@@ -38,6 +47,16 @@ else if (isSubmitted && result != null)
             }
 
             <div class="p-8 space-y-6">
+                @if (result.IntegrityDisqualified || result.WarningCount > 0)
+                {
+                    <div class="flex justify-between items-center py-3 border-b border-rose-100 bg-rose-50/50 px-3 -mx-3 rounded-xl">
+                        <span class="text-rose-700 font-semibold text-xs flex items-center space-x-1">
+                            <i class="ph ph-shield-warning text-base"></i>
+                            <span>Integrity Warnings Logged</span>
+                        </span>
+                        <span class="font-extrabold text-rose-700 text-sm">@result.WarningCount</span>
+                    </div>
+                }
                 <div class="flex justify-between items-center py-3 border-b border-slate-100">
                     <span class="text-slate-500 font-medium">Total Questions</span>
                     <span class="font-bold text-slate-800">@result.TotalQuestions</span>
@@ -58,7 +77,11 @@ else if (isSubmitted && result != null)
                     <span class="text-slate-500 font-medium">Points Earned</span>
                     <span class="font-bold text-amber-500 flex items-center"><i class="ph ph-star-fill mr-1"></i> +@result.PointsEarned</span>
                 </div>
-                <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="w-full mt-6 bg-brand hover:bg-brand-dark text-white font-bold py-3.5 rounded-xl transition-colors shadow-sm">
+                <button @onclick="NavigateToReview" class="w-full mt-6 bg-brand hover:bg-brand-dark text-white font-bold py-3.5 rounded-xl transition-colors shadow-sm flex items-center justify-center space-x-2">
+                    <i class="ph ph-list-magnifying-glass text-xl"></i>
+                    <span>Review Answers & Explanations</span>
+                </button>
+                <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="w-full mt-3 bg-white hover:bg-slate-50 text-slate-700 font-bold py-3 rounded-xl border border-slate-200 transition-colors shadow-sm">
                     Return to Dashboard
                 </button>
             </div>
@@ -67,7 +90,7 @@ else if (isSubmitted && result != null)
 }
 else if (testData != null && currentQuestion != null)
 {
-    <div class="w-full h-screen bg-slate-50 flex flex-col font-sans overflow-hidden">
+    <div class="w-full h-screen bg-slate-50 flex flex-col font-sans overflow-hidden @(isFullscreenExitOverlayVisible ? "filter blur-md pointer-events-none select-none" : "")">
         <!-- Top Navigation Bar -->
         <header class="w-full bg-white h-16 border-b border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-40">
             <div class="flex items-center space-x-4">
@@ -127,15 +150,37 @@ else if (testData != null && currentQuestion != null)
                         }
 
                         <div class="flex justify-between items-start mb-2">
-                            <h1 class="text-3xl font-bold text-slate-900">@currentQuestionTopic</h1>
-                            <span class="px-3 py-1 border border-indigo-200 text-brand-dark bg-indigo-50 rounded-full text-xs font-bold tracking-wide">
-                                @currentQuestion.Difficulty
-                            </span>
+                            <div>
+                                <h1 class="text-3xl font-bold text-slate-900">@currentQuestionTopic</h1>
+                                <p class="text-slate-500 mt-1">@currentQuestionSubTopic</p>
+                            </div>
+                            <div class="flex items-center space-x-2.5">
+                                <span class="px-3 py-1.5 border border-indigo-200 text-brand-dark bg-indigo-50 rounded-xl text-xs font-bold tracking-wide">
+                                    @currentQuestion.Difficulty
+                                </span>
+                                @if (flaggedQuestionIds.Contains(currentQuestion.QuestionId))
+                                {
+                                    <button type="button" 
+                                            @onclick="() => ToggleFlag(currentQuestion.QuestionId)"
+                                            class="px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-all bg-amber-500 hover:bg-amber-600 text-white border-amber-600 shadow-sm flex items-center space-x-1.5">
+                                        <i class="ph-fill ph-push-pin text-sm"></i>
+                                        <span>Flagged for Review</span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button" 
+                                            @onclick="() => ToggleFlag(currentQuestion.QuestionId)"
+                                            class="px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-all bg-white hover:bg-slate-50 text-slate-600 border-slate-200 shadow-sm flex items-center space-x-1.5">
+                                        <i class="ph ph-push-pin text-sm text-slate-400"></i>
+                                        <span>Mark for Review</span>
+                                    </button>
+                                }
+                            </div>
                         </div>
-                        <p class="text-slate-500 mb-8">@currentQuestionSubTopic</p>
 
                         <!-- Question Card -->
-                        <div @key="currentQuestion.QuestionId" class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mb-6 transition-all">
+                        <div @key="currentQuestion.QuestionId" class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mb-6 transition-all select-none">
                             <p class="text-lg text-slate-800 leading-relaxed mb-6">
                                 <span class="font-bold text-slate-900">Question @currentQuestion.DisplayOrder:</span> @currentQuestion.QuestionText
                             </p>
@@ -244,13 +289,12 @@ else if (testData != null && currentQuestion != null)
             <!-- Right Side: Navigator Area -->
             <div class="w-80 h-full bg-white border-l border-slate-200 flex-shrink-0 flex flex-col z-10 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)]">
                 <div class="p-6 border-b border-slate-100">
-                    <h3 class="font-bold text-slate-800 mb-4">Question Navigator</h3>
-                    <div class="flex items-center space-x-4 text-xs font-medium text-slate-500">
+                    <h3 class="font-bold text-slate-800 mb-3">Question Navigator</h3>
+                    <div class="grid grid-cols-2 gap-2 text-xs font-medium text-slate-500">
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-brand mr-1.5"></div> Answered</div>
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full border border-slate-300 bg-white mr-1.5"></div> Unanswered</div>
-                    </div>
-                    <div class="flex items-center mt-2 text-xs font-medium text-slate-500">
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full border-2 border-brand bg-white mr-1.5"></div> Current</div>
+                        <div class="flex items-center"><i class="ph-fill ph-push-pin text-amber-500 mr-1.5"></i> Flagged</div>
                     </div>
                 </div>
                 
@@ -261,15 +305,22 @@ else if (testData != null && currentQuestion != null)
                             var q = testData.Questions[i];
                             bool isCurrent = i == currentIndex;
                             bool isAnswered = answers.ContainsKey(q.QuestionId);
+                            bool isFlagged = flaggedQuestionIds.Contains(q.QuestionId);
                             int localIndex = i;
                             
-                            string btnClass = "w-12 h-12 flex items-center justify-center text-sm font-bold rounded-lg transition-all " + 
+                            string btnClass = "w-12 h-12 relative flex items-center justify-center text-sm font-bold rounded-lg transition-all " + 
                                 (isCurrent ? "border-2 border-brand text-brand shadow-sm font-extrabold " : 
                                  isAnswered ? "bg-brand text-white border border-brand " : 
                                  "bg-white border border-slate-200 text-slate-600 hover:border-slate-300 " );
 
                             <button type="button" @onclick="() => NavigateTo(localIndex)" class="@btnClass">
                                 @q.DisplayOrder
+                                @if (isFlagged)
+                                {
+                                    <span class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs">
+                                        <i class="ph-fill ph-push-pin text-[9px]"></i>
+                                    </span>
+                                }
                             </button>
                         }
                     </div>
@@ -305,16 +356,28 @@ else if (testData != null && currentQuestion != null)
                 </div>
 
                 <div class="p-6 space-y-4">
-                    <div class="grid grid-cols-2 gap-3 text-center">
+                    <div class="grid grid-cols-3 gap-2.5 text-center">
                         <div class="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
                             <span class="block text-2xl font-extrabold text-emerald-700">@AnsweredCount</span>
                             <span class="text-xs font-semibold text-emerald-600">Answered</span>
                         </div>
+                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                            <span class="block text-2xl font-extrabold text-slate-700">@UnansweredCount</span>
+                            <span class="text-xs font-semibold text-slate-500">Unanswered</span>
+                        </div>
                         <div class="p-3 bg-amber-50 rounded-xl border border-amber-100">
-                            <span class="block text-2xl font-extrabold text-amber-700">@UnansweredCount</span>
-                            <span class="text-xs font-semibold text-amber-600">Unanswered</span>
+                            <span class="block text-2xl font-extrabold text-amber-700">@FlaggedCount</span>
+                            <span class="text-xs font-semibold text-amber-600">Flagged</span>
                         </div>
                     </div>
+
+                    @if (FlaggedCount > 0)
+                    {
+                        <p class="text-xs text-amber-800 leading-relaxed bg-amber-50/80 p-3 rounded-lg border border-amber-200 flex items-center space-x-2">
+                            <i class="ph-fill ph-push-pin text-amber-600 text-base flex-shrink-0"></i>
+                            <span>You have <strong class="text-amber-900">@FlaggedCount</strong> question(s) marked for review. Submitting now will finalize your answers.</span>
+                        </p>
+                    }
 
                     @if (UnansweredCount > 0)
                     {
@@ -354,6 +417,167 @@ else if (testData != null && currentQuestion != null)
             </div>
         </div>
     }
+    <!-- Pre-Test Fullscreen Rules Modal -->
+    @if (isPreTestFullscreenPromptRequired && !isSubmitted)
+    {
+        <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-fade-in border border-slate-100">
+                <div class="bg-indigo-600 text-white p-6 text-center">
+                    <div class="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-inner">
+                        <i class="ph ph-shield-check text-3xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold">Integrity Protected Assessment</h3>
+                    <p class="text-indigo-100 text-xs mt-1">Please review the rules before beginning.</p>
+                </div>
+
+                <div class="p-6 space-y-4">
+                    <div class="space-y-3">
+                        <div class="flex items-start space-x-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                            <i class="ph ph-corners-out text-brand text-xl mt-0.5"></i>
+                            <div>
+                                <p class="text-xs font-bold text-slate-800">Fullscreen Mode Required</p>
+                                <p class="text-xs text-slate-500">The assessment must remain in fullscreen mode throughout. Exiting fullscreen counts as an integrity warning.</p>
+                            </div>
+                        </div>
+                        @if (testData?.DetectTabSwitch == true)
+                        {
+                            <div class="flex items-start space-x-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                                <i class="ph ph-tabs text-brand text-xl mt-0.5"></i>
+                                <div>
+                                    <p class="text-xs font-bold text-slate-800">Tab Switch & Blur Detection</p>
+                                    <p class="text-xs text-slate-500">Switching tabs or clicking outside this assessment window triggers an immediate warning.</p>
+                                </div>
+                            </div>
+                        }
+                        @if (testData?.BlockCopyPaste == true)
+                        {
+                            <div class="flex items-start space-x-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                                <i class="ph ph-copy text-brand text-xl mt-0.5"></i>
+                                <div>
+                                    <p class="text-xs font-bold text-slate-800">Content Copy Blocking</p>
+                                    <p class="text-xs text-slate-500">Copying questions, right-clicking, and text selection are restricted on test pages.</p>
+                                </div>
+                            </div>
+                        }
+                        <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800 flex items-center space-x-2">
+                            <i class="ph ph-warning-circle text-amber-600 text-lg flex-shrink-0"></i>
+                            <span>You are allowed up to <strong>@testData?.MaxWarnings</strong> warning(s). Exceeding this limit will automatically disqualify and submit your assessment.</span>
+                        </div>
+                    </div>
+
+                    <button type="button" 
+                            @onclick="StartAssessmentInFullscreen" 
+                            class="w-full py-3.5 bg-brand hover:bg-brand-dark text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center space-x-2">
+                        <i class="ph ph-arrows-out-simple font-bold"></i>
+                        <span>Start Assessment in Fullscreen</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Mid-Test Resume Fullscreen Prompt Modal -->
+    @if (isResumeFullscreenPromptRequired && !isSubmitted && !isPreTestFullscreenPromptRequired)
+    {
+        <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-fade-in p-6 text-center">
+                <div class="w-14 h-14 bg-amber-100 text-amber-700 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <i class="ph ph-arrows-out-simple text-3xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-800 mb-2">Resume Assessment</h3>
+                <p class="text-xs text-slate-600 mb-6 leading-relaxed">
+                    Your assessment is currently in progress and the timer is running. Click below to return to fullscreen mode and continue.
+                </p>
+                <button type="button" 
+                        @onclick="ResumeAssessmentInFullscreen" 
+                        class="w-full py-3.5 bg-brand hover:bg-brand-dark text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center space-x-2">
+                    <i class="ph ph-play font-bold"></i>
+                    <span>Resume in Fullscreen</span>
+                </button>
+            </div>
+        </div>
+    }
+
+    <!-- Fullscreen Exit Blocking Overlay -->
+    @if (isFullscreenExitOverlayVisible && !isSubmitted && !isPreTestFullscreenPromptRequired && !isResumeFullscreenPromptRequired)
+    {
+        <div class="fixed inset-0 bg-slate-900/95 backdrop-blur-lg z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-fade-in p-6 text-center border-2 border-rose-500">
+                <div class="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4 animate-bounce">
+                    <i class="ph ph-warning-octagon text-3xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-800 mb-2">Fullscreen Exit Detected!</h3>
+                <p class="text-xs text-rose-700 bg-rose-50 p-3 rounded-xl border border-rose-200 font-semibold mb-4">
+                    @(currentIntegrityWarningMessage ?? $"You exited fullscreen mode. {remainingIntegrityWarnings} warning(s) left before auto-submission.")
+                </p>
+                <p class="text-xs text-slate-500 mb-6">
+                    Assessment content remains hidden and blurred until you return to fullscreen. The countdown timer is still running.
+                </p>
+                <button type="button" 
+                        @onclick="ReturnToFullscreen" 
+                        class="w-full py-3.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center space-x-2">
+                    <i class="ph ph-arrows-out-simple font-bold"></i>
+                    <span>Return to Fullscreen</span>
+                </button>
+            </div>
+        </div>
+    }
+
+    <!-- Tab Switch / Window Blur Warning Modal -->
+    @if (isTabSwitchWarningVisible && !isSubmitted && !isFullscreenExitOverlayVisible)
+    {
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-fade-in border-2 border-amber-500 p-6 text-center">
+                <div class="w-14 h-14 bg-amber-100 text-amber-700 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <i class="ph ph-warning text-3xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-800 mb-2">Assessment Integrity Warning</h3>
+                <p class="text-xs text-amber-900 bg-amber-50 p-3 rounded-xl border border-amber-200 font-semibold mb-4 leading-relaxed">
+                    @currentIntegrityWarningMessage
+                </p>
+                <p class="text-xs text-slate-500 mb-6">
+                    All navigation outside this assessment is logged. If you exceed the maximum allowed warnings, your test will be immediately auto-submitted.
+                </p>
+                <button type="button" 
+                        @onclick="AcknowledgeTabSwitchWarning" 
+                        class="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl transition-all shadow-sm">
+                    I Understand, Return to Test
+                </button>
+            </div>
+        </div>
+    }
+
+    <!-- Disqualification Modal -->
+    @if (isDisqualifiedModalVisible)
+    {
+        <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-fade-in border-2 border-rose-600 p-6 text-center">
+                <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
+                    <i class="ph ph-shield-slash text-4xl"></i>
+                </div>
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Assessment Disqualified</h3>
+                <p class="text-xs text-rose-700 bg-rose-50 p-3 rounded-xl border border-rose-200 font-medium mb-6 leading-relaxed">
+                    You have exceeded the maximum permitted integrity warnings. Your assessment has been automatically finalized and submitted for evaluation.
+                </p>
+                <button type="button" 
+                        @onclick="AcknowledgeDisqualification" 
+                        class="w-full py-3.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-md transition-all">
+                    View Final Results
+                </button>
+            </div>
+        </div>
+    }
+
+    <!-- Floating Toast for Blocked Shortcuts / Actions -->
+    @if (!string.IsNullOrEmpty(blockedActionToast))
+    {
+        <div class="fixed top-20 left-1/2 -translate-x-1/2 z-50 animate-bounce">
+            <div class="bg-slate-900/90 text-white text-xs px-4 py-2.5 rounded-full shadow-lg flex items-center space-x-2 border border-slate-700">
+                <i class="ph ph-prohibit text-rose-400 text-base"></i>
+                <span>Action restricted: @blockedActionToast is disabled during this test.</span>
+            </div>
+        </div>
+    }
 }
 else if (!string.IsNullOrEmpty(errorMessage))
 {
@@ -387,6 +611,21 @@ else
     private string? navigationFeedback = null;
     private string? errorMessage = null;
     private TestResultDto? result;
+
+    // Integrity State
+    private IJSObjectReference? integrityModule;
+    private DotNetObjectReference<TakeTest>? dotNetHelper;
+    private bool isJsInitialized = false;
+    private bool isFullscreenSupported = true;
+    private bool isPreTestFullscreenPromptRequired = false;
+    private bool isResumeFullscreenPromptRequired = false;
+    private bool isFullscreenExitOverlayVisible = false;
+    private bool isTabSwitchWarningVisible = false;
+    private string? currentIntegrityWarningMessage = null;
+    private int remainingIntegrityWarnings = 0;
+    private bool isDisqualifiedModalVisible = false;
+    private string? blockedActionToast = null;
+    private CancellationTokenSource? toastCts;
     
     private int currentIndex = 0;
     private TestQuestionDto? currentQuestion => testData?.Questions?.ElementAtOrDefault(currentIndex);
@@ -413,6 +652,7 @@ else
 
     // QuestionId -> SelectedOptionId
     private Dictionary<Guid, Guid> answers = new();
+    private HashSet<Guid> flaggedQuestionIds = new();
 
     // Timer & Clock Synchronization
     private TimeSpan remainingTime = TimeSpan.Zero;
@@ -422,6 +662,7 @@ else
     // Direct counts from testData to avoid any out-of-sync states
     private int AnsweredCount => testData == null ? 0 : testData.Questions.Count(q => answers.ContainsKey(q.QuestionId));
     private int UnansweredCount => testData == null ? 0 : testData.Questions.Count(q => !answers.ContainsKey(q.QuestionId));
+    private int FlaggedCount => testData == null ? 0 : testData.Questions.Count(q => flaggedQuestionIds.Contains(q.QuestionId));
 
     private string FormattedRemainingTime
     {
@@ -462,12 +703,14 @@ else
                 testData = await response.Content.ReadFromJsonAsync<TestResponseDto>();
                 if (testData != null)
                 {
-                    if (testData.Status == "Completed")
+                    if (testData.Status == "Completed" || testData.IntegrityDisqualified)
                     {
-                        // Already completed, retrieve results idempotently
+                        // Already completed or disqualified, retrieve results idempotently
                         await SubmitTest(isAutoSubmit: false);
                         return;
                     }
+
+                    remainingIntegrityWarnings = Math.Max(0, testData.MaxWarnings - testData.WarningCount);
 
                     if (testData.Questions.Any())
                     {
@@ -483,6 +726,12 @@ else
                         if (testData.SavedAnswers != null && testData.SavedAnswers.Any())
                         {
                             answers = new Dictionary<Guid, Guid>(testData.SavedAnswers);
+                        }
+
+                        // Restore saved flags from previous session / autosave
+                        if (testData.FlaggedQuestionIds != null && testData.FlaggedQuestionIds.Any())
+                        {
+                            flaggedQuestionIds = new HashSet<Guid>(testData.FlaggedQuestionIds);
                         }
 
                         // Compute server clock offset to prevent client clock tampering
@@ -525,6 +774,78 @@ else
         finally
         {
             isLoading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                integrityModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/integrity.js");
+                dotNetHelper = DotNetObjectReference.Create(this);
+
+                if (testData != null && testData.EnableIntegrityChecks)
+                {
+                    await InitializeIntegrityChecksAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error initializing integrity module: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task InitializeIntegrityChecksAsync()
+    {
+        if (integrityModule == null || dotNetHelper == null || testData == null || isJsInitialized) return;
+
+        remainingIntegrityWarnings = Math.Max(0, testData.MaxWarnings - testData.WarningCount);
+
+        var config = new
+        {
+            enableIntegrityChecks = testData.EnableIntegrityChecks,
+            detectTabSwitch = testData.DetectTabSwitch,
+            blockCopyPaste = testData.BlockCopyPaste,
+            requireFullscreen = testData.RequireFullscreen,
+            maxWarnings = testData.MaxWarnings
+        };
+
+        var initResult = await integrityModule.InvokeAsync<System.Text.Json.JsonElement>("initIntegrity", dotNetHelper, config);
+        if (initResult.TryGetProperty("fullscreenSupported", out var supportedElem))
+        {
+            isFullscreenSupported = supportedElem.GetBoolean();
+        }
+
+        isJsInitialized = true;
+
+        if (testData.RequireFullscreen)
+        {
+            if (!isFullscreenSupported)
+            {
+                // iPhone Safari or unsupported browser: gracefully bypass fullscreen requirement
+                _ = ReportIntegrityEventAsync("FullscreenUnavailable", null, "Client device does not support Fullscreen API (graceful mobile fallback)");
+            }
+            else
+            {
+                bool isCurrentlyFs = await integrityModule.InvokeAsync<bool>("isFullscreen");
+                if (!isCurrentlyFs)
+                {
+                    if (testData.StartedAt.HasValue && (DateTime.UtcNow - testData.StartedAt.Value).TotalSeconds > 10)
+                    {
+                        // Mid-test reload / resume
+                        isResumeFullscreenPromptRequired = true;
+                    }
+                    else
+                    {
+                        // Pre-test start
+                        isPreTestFullscreenPromptRequired = true;
+                    }
+                    StateHasChanged();
+                }
+            }
         }
     }
 
@@ -613,6 +934,41 @@ else
         }
     }
 
+    private void ToggleFlag(Guid questionId)
+    {
+        if (isSubmitting || isSubmitted) return;
+        bool isNowFlagged;
+        if (flaggedQuestionIds.Contains(questionId))
+        {
+            flaggedQuestionIds.Remove(questionId);
+            isNowFlagged = false;
+        }
+        else
+        {
+            flaggedQuestionIds.Add(questionId);
+            isNowFlagged = true;
+        }
+
+        _ = AutosaveFlagAsync(questionId, isNowFlagged);
+    }
+
+    private async Task AutosaveFlagAsync(Guid questionId, bool isFlagged)
+    {
+        try
+        {
+            var req = new ToggleFlagRequestDto
+            {
+                QuestionId = questionId,
+                IsFlagged = isFlagged
+            };
+            await Http.PostAsJsonAsync($"api/Test/{TestId}/flag", req);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Flag autosave failed: {ex.Message}");
+        }
+    }
+
     private void NavigateTo(int index)
     {
         navigationFeedback = null;
@@ -677,10 +1033,26 @@ else
         // Assign reordered list
         testData.Questions = answeredGroup.Concat(unansweredGroup).ToList();
 
+        // Fire background persistence of new question order
+        _ = AutosaveQuestionOrderAsync(testData.Questions.Select(q => q.QuestionId).ToList());
+
         // Target index is the start of the unanswered block
         currentIndex = answeredGroup.Count;
         navigationFeedback = $"Questions reordered: {unansweredGroup.Count} unanswered question(s) moved forward.";
         StateHasChanged();
+    }
+
+    private async Task AutosaveQuestionOrderAsync(List<Guid> questionIds)
+    {
+        try
+        {
+            var req = new ReorderQuestionsRequestDto { QuestionIds = questionIds };
+            await Http.PostAsJsonAsync($"api/Test/{TestId}/reorder", req);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Reorder persistence failed: {ex.Message}");
+        }
     }
 
     private void PromptSubmitConfirmation()
@@ -696,23 +1068,166 @@ else
         await SubmitTest(isAutoSubmit: false);
     }
 
-    private async Task SubmitTest(bool isAutoSubmit = false)
+    [JSInvokable]
+    public async Task OnClientIntegrityViolation(string eventType, double timeSpentAwaySeconds, string details)
+    {
+        if (isSubmitting || isSubmitted || testData == null || !testData.EnableIntegrityChecks) return;
+
+        var response = await ReportIntegrityEventAsync(eventType, timeSpentAwaySeconds, details);
+        if (response != null)
+        {
+            remainingIntegrityWarnings = response.RemainingWarnings;
+            if (response.IsDisqualified)
+            {
+                isDisqualifiedModalVisible = true;
+                currentIntegrityWarningMessage = response.Message;
+                await InvokeAsync(StateHasChanged);
+                await SubmitTest(isAutoSubmit: true, reason: "IntegrityViolation");
+            }
+            else
+            {
+                currentIntegrityWarningMessage = $"Warning: You switched tabs or left the assessment window. {remainingIntegrityWarnings} warning(s) left before auto-submission.";
+                isTabSwitchWarningVisible = true;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnClientFullscreenExit()
+    {
+        if (isSubmitting || isSubmitted || testData == null || !testData.EnableIntegrityChecks || !testData.RequireFullscreen) return;
+        if (isPreTestFullscreenPromptRequired || isResumeFullscreenPromptRequired) return;
+
+        var response = await ReportIntegrityEventAsync("FullscreenExit", null, "Candidate exited fullscreen mode");
+        if (response != null)
+        {
+            remainingIntegrityWarnings = response.RemainingWarnings;
+            if (response.IsDisqualified)
+            {
+                isDisqualifiedModalVisible = true;
+                currentIntegrityWarningMessage = response.Message;
+                await InvokeAsync(StateHasChanged);
+                await SubmitTest(isAutoSubmit: true, reason: "IntegrityViolation");
+            }
+            else
+            {
+                currentIntegrityWarningMessage = $"Warning: Fullscreen exited. {remainingIntegrityWarnings} warning(s) left before auto-submission.";
+                isFullscreenExitOverlayVisible = true;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    [JSInvokable]
+    public void OnClientActionBlocked(string action)
+    {
+        blockedActionToast = action;
+        toastCts?.Cancel();
+        toastCts = new CancellationTokenSource();
+        var token = toastCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2500, token);
+                blockedActionToast = null;
+                await InvokeAsync(StateHasChanged);
+            }
+            catch (OperationCanceledException) { }
+        });
+        InvokeAsync(StateHasChanged);
+
+        _ = ReportIntegrityEventAsync("CopyPasteAttempt", null, $"Attempted: {action}");
+    }
+
+    private async Task<IntegrityEventResponseDto?> ReportIntegrityEventAsync(string eventType, double? timeSpentAway, string? details)
+    {
+        try
+        {
+            var req = new ReportIntegrityEventDto
+            {
+                EventType = eventType,
+                TimeSpentAwaySeconds = timeSpentAway,
+                Details = details
+            };
+            var res = await Http.PostAsJsonAsync($"api/Test/{TestId}/integrity-event", req);
+            if (res.IsSuccessStatusCode)
+            {
+                return await res.Content.ReadFromJsonAsync<IntegrityEventResponseDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Integrity report failed: {ex.Message}");
+        }
+        return null;
+    }
+
+    private async Task StartAssessmentInFullscreen()
+    {
+        if (integrityModule != null)
+        {
+            await integrityModule.InvokeVoidAsync("requestFullscreen");
+        }
+        isPreTestFullscreenPromptRequired = false;
+        StateHasChanged();
+    }
+
+    private async Task ResumeAssessmentInFullscreen()
+    {
+        if (integrityModule != null)
+        {
+            await integrityModule.InvokeVoidAsync("requestFullscreen");
+        }
+        isResumeFullscreenPromptRequired = false;
+        StateHasChanged();
+    }
+
+    private async Task ReturnToFullscreen()
+    {
+        if (integrityModule != null)
+        {
+            await integrityModule.InvokeVoidAsync("requestFullscreen");
+        }
+        isFullscreenExitOverlayVisible = false;
+        StateHasChanged();
+    }
+
+    private void AcknowledgeTabSwitchWarning()
+    {
+        isTabSwitchWarningVisible = false;
+    }
+
+    private void AcknowledgeDisqualification()
+    {
+        isDisqualifiedModalVisible = false;
+    }
+
+    private async Task SubmitTest(bool isAutoSubmit = false, string? reason = null)
     {
         if (isSubmitting || isSubmitted) return; // Prevent double-submit race condition
         isSubmitting = true;
-        showSubmitConfirmation = false; // Dismiss modal on auto-submit or manual submit
+        showSubmitConfirmation = false;
+        isTabSwitchWarningVisible = false;
+        isFullscreenExitOverlayVisible = false;
+        isResumeFullscreenPromptRequired = false;
+        isPreTestFullscreenPromptRequired = false;
 
         try
         {
             cts.Cancel();
-            
+
+            string submissionReason = reason ?? (isAutoSubmit ? "TimerExpiry" : "Manual");
+
             var request = new SubmitTestRequestDto
             {
                 Answers = answers,
                 TimeTaken = testData?.StartedAt.HasValue == true
                     ? (DateTime.UtcNow + serverClockOffset) - testData.StartedAt.Value
                     : TimeSpan.Zero,
-                IsAutoSubmitted = isAutoSubmit
+                IsAutoSubmitted = isAutoSubmit,
+                SubmissionReason = submissionReason
             };
 
             var response = await Http.PostAsJsonAsync($"api/Test/{TestId}/Submit", request);
@@ -720,6 +1235,11 @@ else
             {
                 result = await response.Content.ReadFromJsonAsync<TestResultDto>();
                 isSubmitted = true;
+
+                if (integrityModule != null)
+                {
+                    try { await integrityModule.InvokeVoidAsync("exitFullscreen"); } catch { }
+                }
             }
             else
             {
@@ -738,9 +1258,28 @@ else
         }
     }
 
-    public void Dispose()
+    private void NavigateToReview()
+    {
+        NavigationManager.NavigateTo($"/test/{TestId}/review");
+    }
+
+    public async ValueTask DisposeAsync()
     {
         cts.Cancel();
         cts.Dispose();
+        toastCts?.Cancel();
+        toastCts?.Dispose();
+
+        if (integrityModule != null)
+        {
+            try
+            {
+                await integrityModule.InvokeVoidAsync("disposeIntegrity");
+                await integrityModule.DisposeAsync();
+            }
+            catch { }
+        }
+
+        dotNetHelper?.Dispose();
     }
 }

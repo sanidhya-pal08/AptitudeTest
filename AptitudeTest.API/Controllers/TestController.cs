@@ -93,6 +93,42 @@ namespace AptitudeTest.API.Controllers
         }
 
         [Authorize]
+        [HttpPost("{id:guid}/flag")]
+        public async Task<IActionResult> ToggleFlag(Guid id, [FromBody] ToggleFlagRequestDto request)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                await _testService.ToggleQuestionFlagAsync(id, Guid.Parse(userIdClaim), request);
+                return Ok();
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpPost("{id:guid}/reorder")]
+        public async Task<IActionResult> ReorderQuestions(Guid id, [FromBody] ReorderQuestionsRequestDto request)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                await _testService.ReorderQuestionsAsync(id, Guid.Parse(userIdClaim), request);
+                return Ok();
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize]
         [HttpPost("{id:guid}/Submit")]
         public async Task<IActionResult> SubmitTest(Guid id, [FromBody] SubmitTestRequestDto request)
         {
@@ -107,6 +143,54 @@ namespace AptitudeTest.API.Controllers
             catch (Exception ex)
             {
                 return BadRequest(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpPost("{id:guid}/integrity-event")]
+        public async Task<IActionResult> ReportIntegrityEvent(Guid id, [FromBody] ReportIntegrityEventDto request)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                var response = await _testService.ReportIntegrityEventAsync(id, Guid.Parse(userIdClaim), request);
+                return Ok(response);
+            }
+            catch (ArgumentException ex)
+            {
+                return NotFound(new { Error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpGet("{id:guid}/review")]
+        public async Task<IActionResult> GetTestReview(Guid id)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                var review = await _testService.GetTestReviewAsync(id, Guid.Parse(userIdClaim));
+                return Ok(review);
+            }
+            catch (ArgumentException ex)
+            {
+                return NotFound(new { Error = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = ex.Message });
             }
         }
     }

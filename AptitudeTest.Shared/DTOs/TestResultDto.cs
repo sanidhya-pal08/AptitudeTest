@@ -12,6 +12,9 @@ namespace AptitudeTest.Shared.DTOs
         public int PointsEarned { get; set; }
         public string NewLevel { get; set; } = string.Empty;
         public bool IsAutoSubmitted { get; set; }
+        public string SubmissionReason { get; set; } = "Manual";
+        public bool IntegrityDisqualified { get; set; }
+        public int WarningCount { get; set; }
         public int TimeLimitMinutes { get; set; }
     }
 }

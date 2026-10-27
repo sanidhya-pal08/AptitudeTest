@@ -18,5 +18,17 @@ namespace AptitudeTest.Shared.DTOs
         [Range(TestConfigurationConstants.MinTimeLimitMinutes, TestConfigurationConstants.MaxTimeLimitMinutes,
                ErrorMessage = "Time limit must be between 5 and 180 minutes.")]
         public int TimeLimitMinutes { get; set; } = TestConfigurationConstants.DefaultTimeLimitMinutes;
+
+        public bool ShuffleQuestions { get; set; } = true;
+        public bool ShuffleOptions { get; set; } = true;
+
+        public bool EnableIntegrityChecks { get; set; } = false;
+        public bool DetectTabSwitch { get; set; } = true;
+        public bool BlockCopyPaste { get; set; } = true;
+        public bool RequireFullscreen { get; set; } = true;
+
+        [Range(TestConfigurationConstants.MinMaxWarnings, TestConfigurationConstants.MaxMaxWarnings,
+               ErrorMessage = "Max warnings must be between 1 and 10.")]
+        public int MaxWarnings { get; set; } = TestConfigurationConstants.DefaultMaxWarnings;
     }
 }

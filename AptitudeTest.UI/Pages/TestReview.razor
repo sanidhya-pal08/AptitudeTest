@@ -1,0 +1,488 @@
+@page "/test/{TestId:guid}/review"
+@layout AptitudeTest.UI.Layout.EmptyLayout
+@using AptitudeTest.Shared.DTOs
+@inject HttpClient Http
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Assessment Review - EduAptitude</PageTitle>
+
+@if (isLoading)
+{
+    <div class="h-screen flex items-center justify-center bg-slate-50">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-brand"></div>
+    </div>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div class="bg-white max-w-md w-full rounded-2xl shadow-xl p-8 text-center border border-slate-100">
+            <div class="w-14 h-14 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="ph ph-warning-circle text-3xl"></i>
+            </div>
+            <h3 class="text-xl font-bold text-slate-800 mb-2">Review Unavailable</h3>
+            <p class="text-slate-500 text-sm mb-6 leading-relaxed">@errorMessage</p>
+            <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="w-full bg-brand hover:bg-brand-dark text-white font-bold py-3 rounded-xl transition-colors shadow-sm">
+                Return to Dashboard
+            </button>
+        </div>
+    </div>
+}
+else if (review != null && currentQuestion != null)
+{
+    <div class="w-full h-screen bg-slate-50 flex flex-col font-sans overflow-hidden">
+        <!-- Top Navigation Bar -->
+        <header class="w-full bg-white h-16 border-b border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-40">
+            <div class="flex items-center space-x-4">
+                <div class="text-2xl font-bold text-brand tracking-tight">EduAptitude</div>
+                <span class="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-md text-xs font-bold uppercase tracking-wider">
+                    Review Mode
+                </span>
+            </div>
+
+            <!-- Summary KPI Badges -->
+            <div class="flex items-center space-x-6 text-sm">
+                <div class="flex items-center space-x-2">
+                    <span class="text-slate-500">Score:</span>
+                    <span class="font-extrabold text-slate-800 text-base">@review.FinalScore.ToString("0.##") / @review.TotalQuestions</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="text-slate-500">Accuracy:</span>
+                    <span class="font-extrabold text-brand text-base">@((review.TotalQuestions > 0 ? ((decimal)review.CorrectAnswers / review.TotalQuestions) * 100m : 0m).ToString("0.0"))%</span>
+                </div>
+                @if (review.NegativeMarkingEnabled)
+                {
+                    <span class="text-xs px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-semibold">
+                        Negative Marking (-0.25)
+                    </span>
+                }
+                @if (review.SubmissionReason == "IntegrityViolation" || review.IntegrityDisqualified)
+                {
+                    <span class="text-xs px-2.5 py-1 bg-rose-100 text-rose-800 border border-rose-300 rounded-full font-bold flex items-center space-x-1">
+                        <i class="ph ph-shield-slash"></i>
+                        <span>Disqualified</span>
+                    </span>
+                }
+                else if (review.IsAutoSubmitted)
+                {
+                    <span class="text-xs px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-full font-semibold">
+                        Timer Expiry
+                    </span>
+                }
+            </div>
+
+            <div>
+                <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-xs transition-colors flex items-center space-x-1.5">
+                    <i class="ph ph-house text-base"></i>
+                    <span>Dashboard</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="w-full flex-1 flex overflow-hidden">
+            <!-- Left Side: Review Question Display -->
+            <div class="flex-1 flex flex-col min-w-0 bg-slate-50 h-full">
+                <!-- Filter Tabs Header -->
+                <div class="bg-white border-b border-slate-200 px-8 py-3 flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <button type="button" 
+                                @onclick='() => SetFilter("All")' 
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all @(activeFilter == "All" ? "bg-brand text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200")">
+                            All (@review.TotalQuestions)
+                        </button>
+                        <button type="button" 
+                                @onclick='() => SetFilter("Incorrect")' 
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all @(activeFilter == "Incorrect" ? "bg-rose-600 text-white shadow-sm" : "bg-rose-50 text-rose-700 hover:bg-rose-100")">
+                            Incorrect (@review.IncorrectAnswers)
+                        </button>
+                        <button type="button" 
+                                @onclick='() => SetFilter("Unanswered")' 
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all @(activeFilter == "Unanswered" ? "bg-slate-700 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200")">
+                            Unanswered (@review.UnansweredCount)
+                        </button>
+                        <button type="button" 
+                                @onclick='() => SetFilter("Flagged")' 
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all @(activeFilter == "Flagged" ? "bg-amber-600 text-white shadow-sm" : "bg-amber-50 text-amber-700 hover:bg-amber-100")">
+                            <i class="ph-fill ph-push-pin mr-1"></i> Flagged (@review.FlaggedCount)
+                        </button>
+                    </div>
+
+                    <div class="text-xs text-slate-500 font-medium">
+                        Showing question @(filteredIndex + 1) of @filteredQuestions.Count in filter
+                    </div>
+                </div>
+
+                <!-- Scrollable Review Details -->
+                <div id="reviewScrollContainer" class="flex-1 overflow-y-auto p-8">
+                    <div class="w-full max-w-4xl mx-auto space-y-6">
+
+                        <!-- Integrity & Proctoring Audit Summary -->
+                        @if (review.EnableIntegrityChecks || review.IntegrityEvents.Any())
+                        {
+                            <div class="bg-white border @(review.IntegrityDisqualified ? "border-rose-200 bg-rose-50/20" : "border-slate-200") rounded-2xl p-5 shadow-sm">
+                                <div class="flex items-center justify-between mb-3">
+                                    <div class="flex items-center space-x-2.5">
+                                        <div class="w-8 h-8 rounded-lg @(review.IntegrityDisqualified ? "bg-rose-100 text-rose-700" : "bg-indigo-50 text-brand") flex items-center justify-center font-bold">
+                                            <i class="ph ph-shield-check text-lg"></i>
+                                        </div>
+                                        <div>
+                                            <h3 class="text-sm font-bold text-slate-800">Assessment Integrity Audit</h3>
+                                            <p class="text-xs text-slate-500">Attempt ended via: <span class="font-semibold text-slate-700">@review.SubmissionReason</span></p>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center space-x-2">
+                                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full @(review.WarningCount > 0 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")">
+                                            @review.WarningCount / @review.MaxWarnings Warnings Logged
+                                        </span>
+                                    </div>
+                                </div>
+
+                                @if (review.IntegrityEvents.Any())
+                                {
+                                    <div class="mt-3 pt-3 border-t border-slate-100">
+                                        <p class="text-xs font-bold text-slate-600 mb-2">Event Log Timeline:</p>
+                                        <div class="space-y-1.5 max-h-36 overflow-y-auto pr-2">
+                                            @foreach (var ev in review.IntegrityEvents)
+                                            {
+                                                <div class="text-xs flex items-center justify-between py-1 px-2.5 bg-slate-50 rounded-lg text-slate-600 border border-slate-100">
+                                                    <span class="flex items-center space-x-2">
+                                                        <span class="font-bold text-slate-700">@ev.EventType</span>
+                                                        @if (ev.TimeSpentAwaySeconds.HasValue && ev.TimeSpentAwaySeconds > 0)
+                                                        {
+                                                            <span class="text-slate-400">(@ev.TimeSpentAwaySeconds.Value.ToString("0.0")s away)</span>
+                                                        }
+                                                        @if (!string.IsNullOrEmpty(ev.Details))
+                                                        {
+                                                            <span class="text-slate-400 truncate max-w-xs">- @ev.Details</span>
+                                                        }
+                                                    </span>
+                                                    <span class="text-[11px] text-slate-400">@ev.TimestampUtc.ToString("HH:mm:ss") UTC</span>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <!-- Question Meta Header -->
+                        <div class="flex justify-between items-center">
+                            <div class="flex items-center space-x-2">
+                                <span class="px-3 py-1 bg-indigo-50 border border-indigo-200 text-brand-dark rounded-full text-xs font-bold">
+                                    @currentQuestion.Category
+                                </span>
+                                <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">
+                                    @currentQuestion.SubTopic
+                                </span>
+                                <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">
+                                    @currentQuestion.Difficulty
+                                </span>
+                                @if (currentQuestion.IsFlagged)
+                                {
+                                    <span class="px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-bold flex items-center space-x-1">
+                                        <i class="ph-fill ph-push-pin text-amber-600"></i>
+                                        <span>Flagged</span>
+                                    </span>
+                                }
+                            </div>
+
+                            <!-- Question Performance Status Pill -->
+                            <div>
+                                @if (currentQuestion.Status == "Correct")
+                                {
+                                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center space-x-1.5 shadow-sm">
+                                        <i class="ph-fill ph-check-circle text-emerald-600 text-sm"></i>
+                                        <span>Correct (+@currentQuestion.MarksAwarded.ToString("0.0"))</span>
+                                    </span>
+                                }
+                                else if (currentQuestion.Status == "Incorrect")
+                                {
+                                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200 flex items-center space-x-1.5 shadow-sm">
+                                        <i class="ph-fill ph-x-circle text-rose-600 text-sm"></i>
+                                        <span>Incorrect (@currentQuestion.MarksAwarded.ToString("0.00"))</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 flex items-center space-x-1.5 shadow-sm">
+                                        <i class="ph ph-minus-circle text-slate-400 text-sm"></i>
+                                        <span>Unanswered (0.0)</span>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Question Statement Card -->
+                        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                            <p class="text-lg text-slate-800 leading-relaxed font-medium">
+                                <span class="font-bold text-slate-900">Question @currentQuestion.DisplayOrder:</span> @currentQuestion.QuestionText
+                            </p>
+
+                            @if (currentQuestion.ImageUrls != null && currentQuestion.ImageUrls.Any())
+                            {
+                                <div class="mt-4 rounded-xl overflow-hidden border border-slate-100 max-h-80">
+                                    <img src="@currentQuestion.ImageUrls.First()" class="w-full h-auto object-contain" alt="Diagram" />
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Options List with Color-Coded Correct/Selected Status -->
+                        <div class="space-y-3">
+                            @{
+                                string[] labels = new[] { "A", "B", "C", "D", "E", "F" };
+                                int oIdx = 0;
+
+                                foreach (var opt in currentQuestion.Options)
+                                {
+                                    string letter = oIdx < labels.Length ? labels[oIdx] : (oIdx + 1).ToString();
+                                    bool isCorrect = opt.IsCorrect;
+                                    bool isSelected = opt.IsSelected;
+
+                                    string cardClass = "bg-white border-slate-200";
+                                    string badgeClass = "bg-slate-100 text-slate-500";
+
+                                    if (isCorrect && isSelected)
+                                    {
+                                        cardClass = "border-2 border-emerald-500 bg-emerald-50/40 shadow-sm";
+                                        badgeClass = "bg-emerald-600 text-white font-bold";
+                                    }
+                                    else if (isCorrect && !isSelected)
+                                    {
+                                        cardClass = "border-2 border-emerald-400 bg-emerald-50/20";
+                                        badgeClass = "bg-emerald-600 text-white font-bold";
+                                    }
+                                    else if (!isCorrect && isSelected)
+                                    {
+                                        cardClass = "border-2 border-rose-400 bg-rose-50/40";
+                                        badgeClass = "bg-rose-500 text-white font-bold";
+                                    }
+
+                                    <div class="flex items-center justify-between p-4 rounded-xl border transition-all @cardClass">
+                                        <div class="flex items-center space-x-3.5">
+                                            <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm flex-shrink-0 @badgeClass">
+                                                @letter
+                                            </div>
+                                            <span class="text-slate-800 font-medium select-none">
+                                                @opt.OptionText
+                                            </span>
+                                        </div>
+
+                                        <!-- Status Indicator Badge for Option -->
+                                        <div class="flex items-center space-x-2">
+                                            @if (isCorrect && isSelected)
+                                            {
+                                                <span class="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-3 py-1 rounded-full flex items-center space-x-1">
+                                                    <i class="ph-fill ph-check-circle text-emerald-600"></i>
+                                                    <span>Your Answer (Correct)</span>
+                                                </span>
+                                            }
+                                            else if (isCorrect && !isSelected)
+                                            {
+                                                <span class="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-3 py-1 rounded-full flex items-center space-x-1">
+                                                    <i class="ph-fill ph-check-circle text-emerald-600"></i>
+                                                    <span>Correct Answer</span>
+                                                </span>
+                                            }
+                                            else if (!isCorrect && isSelected)
+                                            {
+                                                <span class="text-xs font-bold text-rose-800 bg-rose-100 border border-rose-200 px-3 py-1 rounded-full flex items-center space-x-1">
+                                                    <i class="ph-fill ph-x-circle text-rose-600"></i>
+                                                    <span>Your Answer (Incorrect)</span>
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    oIdx++;
+                                }
+                            }
+                        </div>
+
+                        <!-- Solution / Explanation Box -->
+                        <div class="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-6 shadow-sm">
+                            <div class="flex items-center space-x-2.5 text-brand font-bold text-sm mb-3">
+                                <i class="ph-fill ph-lightbulb text-xl text-amber-500"></i>
+                                <span>Solution & Detailed Explanation</span>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(currentQuestion.Explanation))
+                            {
+                                <p class="text-slate-700 text-sm leading-relaxed whitespace-pre-line font-medium">
+                                    @currentQuestion.Explanation
+                                </p>
+                            }
+                            else
+                            {
+                                <p class="text-slate-400 text-xs italic">
+                                    No detailed explanation was provided for this question.
+                                </p>
+                            }
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Bottom Filter Navigation Bar -->
+                <footer class="w-full bg-white h-20 border-t border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-30">
+                    <button type="button" 
+                            @onclick="PreviousQuestion" 
+                            disabled="@(filteredIndex == 0)" 
+                            class="px-6 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 transition-colors flex items-center space-x-2 disabled:opacity-50 disabled:hover:bg-white">
+                        <i class="ph ph-caret-left"></i>
+                        <span>Previous</span>
+                    </button>
+
+                    <button type="button" 
+                            @onclick="NextQuestion" 
+                            disabled="@(filteredIndex >= filteredQuestions.Count - 1)" 
+                            class="px-8 py-2.5 rounded-lg bg-brand hover:bg-brand-dark text-white font-medium transition-colors flex items-center space-x-2 shadow-sm disabled:opacity-50">
+                        <span>Next</span>
+                        <i class="ph ph-caret-right"></i>
+                    </button>
+                </footer>
+            </div>
+
+            <!-- Right Side: Navigator Palette -->
+            <div class="w-80 h-full bg-white border-l border-slate-200 flex-shrink-0 flex flex-col z-10 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)]">
+                <div class="p-6 border-b border-slate-100">
+                    <h3 class="font-bold text-slate-800 mb-3">Question Palette</h3>
+                    <div class="grid grid-cols-2 gap-2 text-xs font-medium text-slate-500">
+                        <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1.5"></div> Correct</div>
+                        <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-rose-500 mr-1.5"></div> Incorrect</div>
+                        <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-slate-300 mr-1.5"></div> Unanswered</div>
+                        <div class="flex items-center"><i class="ph-fill ph-push-pin text-amber-500 mr-1"></i> Flagged</div>
+                    </div>
+                </div>
+
+                <div class="p-6 overflow-y-auto flex-1">
+                    <div class="grid grid-cols-4 gap-3">
+                        @for (int i = 0; i < filteredQuestions.Count; i++)
+                        {
+                            var q = filteredQuestions[i];
+                            bool isCurrent = i == filteredIndex;
+                            int idx = i;
+
+                            string baseBg = q.Status == "Correct" ? "bg-emerald-50 text-emerald-800 border-emerald-300" :
+                                            q.Status == "Incorrect" ? "bg-rose-50 text-rose-800 border-rose-300" :
+                                            "bg-slate-50 text-slate-600 border-slate-200";
+
+                            string ringStyle = isCurrent ? "ring-2 ring-brand ring-offset-1 font-extrabold" : "";
+
+                            <button type="button" 
+                                    @onclick="() => NavigateToFiltered(idx)" 
+                                    class="w-12 h-12 relative flex items-center justify-center text-sm font-bold rounded-lg border transition-all @baseBg @ringStyle">
+                                @q.DisplayOrder
+                                @if (q.IsFlagged)
+                                {
+                                    <span class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs">
+                                        <i class="ph-fill ph-push-pin text-[9px]"></i>
+                                    </span>
+                                }
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div class="p-4 border-t border-slate-100 bg-slate-50">
+                    <button type="button" 
+                            @onclick='() => NavigationManager.NavigateTo("/dashboard")' 
+                            class="w-full py-3 bg-brand hover:bg-brand-dark text-white text-xs font-bold rounded-xl transition-colors shadow-sm flex items-center justify-center space-x-1.5">
+                        <i class="ph ph-check-circle text-base"></i>
+                        <span>Finish Review</span>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid TestId { get; set; }
+
+    private TestReviewDto? review;
+    private bool isLoading = true;
+    private string? errorMessage = null;
+
+    private string activeFilter = "All"; // "All", "Incorrect", "Unanswered", "Flagged"
+    private int filteredIndex = 0;
+
+    private List<TestReviewQuestionDto> filteredQuestions => review == null ? new() : activeFilter switch
+    {
+        "Incorrect" => review.Questions.Where(q => q.Status == "Incorrect").ToList(),
+        "Unanswered" => review.Questions.Where(q => q.Status == "Unanswered").ToList(),
+        "Flagged" => review.Questions.Where(q => q.IsFlagged).ToList(),
+        _ => review.Questions
+    };
+
+    private TestReviewQuestionDto? currentQuestion => filteredQuestions.ElementAtOrDefault(filteredIndex);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var response = await Http.GetAsync($"api/Test/{TestId}/review");
+            if (response.IsSuccessStatusCode)
+            {
+                review = await response.Content.ReadFromJsonAsync<TestReviewDto>();
+            }
+            else
+            {
+                var err = await response.Content.ReadAsStringAsync();
+                errorMessage = "Could not load test review: " + err;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error connecting to server: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SetFilter(string filter)
+    {
+        activeFilter = filter;
+        filteredIndex = 0;
+        await ScrollToTopAsync();
+    }
+
+    private async Task NavigateToFiltered(int index)
+    {
+        if (index >= 0 && index < filteredQuestions.Count)
+        {
+            filteredIndex = index;
+            await ScrollToTopAsync();
+        }
+    }
+
+    private async Task PreviousQuestion()
+    {
+        if (filteredIndex > 0)
+        {
+            filteredIndex--;
+            await ScrollToTopAsync();
+        }
+    }
+
+    private async Task NextQuestion()
+    {
+        if (filteredIndex < filteredQuestions.Count - 1)
+        {
+            filteredIndex++;
+            await ScrollToTopAsync();
+        }
+    }
+
+    private async Task ScrollToTopAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("eval", "var el = document.getElementById('reviewScrollContainer'); if (el) el.scrollTop = 0;");
+        }
+        catch { }
+    }
+}

@@ -191,7 +191,12 @@ else
                                 <td class="px-6 py-4 text-slate-700 font-semibold">@test.Score / @test.TotalQuestions</td>
                                 <td class="px-6 py-4 text-slate-600">@(test.TimeTaken.HasValue && test.TimeTaken.Value > TimeSpan.Zero ? test.TimeTaken.Value.ToString(@"mm\m\ ss\s") : "--")</td>
                                 <td class="px-6 py-4 text-right">
-                                    <button class="text-brand font-semibold hover:text-brand-dark text-sm">Review</button>
+                                    <button @onclick="() => NavigateToReview(test.TestId)" 
+                                            class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-brand hover:text-brand-dark hover:bg-brand-50 font-semibold text-sm transition-colors cursor-pointer"
+                                            title="Review answers, explanations, and score breakdown">
+                                        <span>Review</span>
+                                        <i class="ph ph-arrow-right text-xs"></i>
+                                    </button>
                                 </td>
                             </tr>
                         }
@@ -236,6 +241,11 @@ else
             NavigationManager.NavigateTo($"/test/{dashboardData.ActiveTestId}");
         }
         showStartModal = false;
+    }
+
+    private void NavigateToReview(Guid testId)
+    {
+        NavigationManager.NavigateTo($"/test/{testId}/review");
     }
 
     protected override async Task OnInitializedAsync()

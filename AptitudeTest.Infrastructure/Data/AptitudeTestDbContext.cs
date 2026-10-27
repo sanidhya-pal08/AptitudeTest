@@ -23,6 +23,7 @@ namespace AptitudeTest.Infrastructure.Data
         public DbSet<TestQuestion> TestQuestions { get; set; }
         public DbSet<QuestionStatByCategory> QuestionStatsByCategory { get; set; }
         public DbSet<AdminActivityLogEntry> AdminActivityLogs { get; set; }
+        public DbSet<TestIntegrityEvent> TestIntegrityEvents { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -63,6 +64,48 @@ namespace AptitudeTest.Infrastructure.Data
             modelBuilder.Entity<Test>()
                 .Property(t => t.TimeLimitMinutes)
                 .HasDefaultValue(45);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.ShuffleQuestions)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.ShuffleOptions)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.EnableIntegrityChecks)
+                .HasDefaultValue(false);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.DetectTabSwitch)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.BlockCopyPaste)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.RequireFullscreen)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.MaxWarnings)
+                .HasDefaultValue(3);
+
+            modelBuilder.Entity<Test>()
+                .Property(t => t.SubmissionReason)
+                .HasDefaultValue("Manual");
+
+            modelBuilder.Entity<TestIntegrityEvent>()
+                .HasOne(e => e.Test)
+                .WithMany(t => t.IntegrityEvents)
+                .HasForeignKey(e => e.TestId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Question>()
+                .Property(q => q.LockOptionOrder)
+                .HasDefaultValue(false);
 
             // Apply Global Query Filters for Multitenancy
             foreach (var entityType in modelBuilder.Model.GetEntityTypes())
