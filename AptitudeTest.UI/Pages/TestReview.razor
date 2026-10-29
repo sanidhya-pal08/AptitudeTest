@@ -101,11 +101,6 @@ else if (review != null && currentQuestion != null)
                                 class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all @(activeFilter == "Unanswered" ? "bg-slate-700 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200")">
                             Unanswered (@review.UnansweredCount)
                         </button>
-                        <button type="button" 
-                                @onclick='() => SetFilter("Flagged")' 
-                                class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all @(activeFilter == "Flagged" ? "bg-amber-600 text-white shadow-sm" : "bg-amber-50 text-amber-700 hover:bg-amber-100")">
-                            <i class="ph-fill ph-push-pin mr-1"></i> Flagged (@review.FlaggedCount)
-                        </button>
                     </div>
 
                     <div class="text-xs text-slate-500 font-medium">
@@ -178,13 +173,6 @@ else if (review != null && currentQuestion != null)
                                 <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">
                                     @currentQuestion.Difficulty
                                 </span>
-                                @if (currentQuestion.IsFlagged)
-                                {
-                                    <span class="px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-bold flex items-center space-x-1">
-                                        <i class="ph-fill ph-push-pin text-amber-600"></i>
-                                        <span>Flagged</span>
-                                    </span>
-                                }
                             </div>
 
                             <!-- Question Performance Status Pill -->
@@ -347,11 +335,10 @@ else if (review != null && currentQuestion != null)
             <div class="w-80 h-full bg-white border-l border-slate-200 flex-shrink-0 flex flex-col z-10 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)]">
                 <div class="p-6 border-b border-slate-100">
                     <h3 class="font-bold text-slate-800 mb-3">Question Palette</h3>
-                    <div class="grid grid-cols-2 gap-2 text-xs font-medium text-slate-500">
+                    <div class="flex items-center justify-between text-xs font-medium text-slate-500">
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1.5"></div> Correct</div>
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-rose-500 mr-1.5"></div> Incorrect</div>
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-slate-300 mr-1.5"></div> Unanswered</div>
-                        <div class="flex items-center"><i class="ph-fill ph-push-pin text-amber-500 mr-1"></i> Flagged</div>
                     </div>
                 </div>
 
@@ -373,12 +360,6 @@ else if (review != null && currentQuestion != null)
                                     @onclick="() => NavigateToFiltered(idx)" 
                                     class="w-12 h-12 relative flex items-center justify-center text-sm font-bold rounded-lg border transition-all @baseBg @ringStyle">
                                 @q.DisplayOrder
-                                @if (q.IsFlagged)
-                                {
-                                    <span class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs">
-                                        <i class="ph-fill ph-push-pin text-[9px]"></i>
-                                    </span>
-                                }
                             </button>
                         }
                     </div>
@@ -412,7 +393,6 @@ else if (review != null && currentQuestion != null)
     {
         "Incorrect" => review.Questions.Where(q => q.Status == "Incorrect").ToList(),
         "Unanswered" => review.Questions.Where(q => q.Status == "Unanswered").ToList(),
-        "Flagged" => review.Questions.Where(q => q.IsFlagged).ToList(),
         _ => review.Questions
     };
 

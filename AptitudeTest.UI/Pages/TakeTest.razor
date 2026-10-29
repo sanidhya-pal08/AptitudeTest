@@ -259,7 +259,17 @@ else if (testData != null && currentQuestion != null)
                     else
                     {
                         <!-- Last Question Navigation State -->
-                        @if (UnansweredCount > 0)
+                        @if (FlaggedCount > 0)
+                        {
+                            <button type="button" 
+                                    @onclick="NextQuestion" 
+                                    class="px-7 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium transition-colors flex items-center space-x-2 shadow-sm"
+                                    title="Review marked for review questions first, then unanswered questions">
+                                <span>Next (Review Flagged)</span>
+                                <i class="ph ph-arrow-counter-clockwise"></i>
+                            </button>
+                        }
+                        else if (UnansweredCount > 0)
                         {
                             <button type="button" 
                                     @onclick="NextQuestion" 
@@ -273,7 +283,7 @@ else if (testData != null && currentQuestion != null)
                         {
                             <div class="flex items-center space-x-3">
                                 <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center">
-                                    <i class="ph ph-check-circle mr-1.5 text-base text-emerald-600"></i> All questions answered
+                                    <i class="ph ph-check-circle mr-1.5 text-base text-emerald-600"></i> All questions answered & reviewed
                                 </span>
                                 <button type="button" 
                                         disabled 
@@ -993,52 +1003,86 @@ else
         }
 
         // On the last question:
-        if (UnansweredCount > 0)
+        if (FlaggedCount > 0 || UnansweredCount > 0)
         {
-            ReorderAnsweredFirst();
+            ReorderForReview();
         }
         else
         {
-            navigationFeedback = "All questions have been answered. You can now submit your exam.";
+            navigationFeedback = "All questions have been answered and reviewed. You can now submit your exam.";
         }
     }
 
-    private void ReorderAnsweredFirst()
+    private void ReorderForReview()
     {
         if (testData == null || testData.Questions.Count == 0) return;
 
         // Stable partitioning using LINQ Where (maintains existing relative order)
-        var answeredGroup = testData.Questions
-            .Where(q => answers.ContainsKey(q.QuestionId))
+        // 1. Flagged questions partitioned: Answered first, then Unanswered
+        var flaggedAnsweredGroup = testData.Questions
+            .Where(q => flaggedQuestionIds.Contains(q.QuestionId) && answers.ContainsKey(q.QuestionId))
             .ToList();
 
+        var flaggedUnansweredGroup = testData.Questions
+            .Where(q => flaggedQuestionIds.Contains(q.QuestionId) && !answers.ContainsKey(q.QuestionId))
+            .ToList();
+
+        var flaggedGroup = flaggedAnsweredGroup.Concat(flaggedUnansweredGroup).ToList();
+
+        // 2. Unanswered questions that are NOT flagged
         var unansweredGroup = testData.Questions
-            .Where(q => !answers.ContainsKey(q.QuestionId))
+            .Where(q => !flaggedQuestionIds.Contains(q.QuestionId) && !answers.ContainsKey(q.QuestionId))
             .ToList();
 
-        // If no unanswered questions, nothing to reorder
-        if (unansweredGroup.Count == 0) return;
+        // 3. Clean answered questions (answered and NOT flagged)
+        var answeredGroup = testData.Questions
+            .Where(q => !flaggedQuestionIds.Contains(q.QuestionId) && answers.ContainsKey(q.QuestionId))
+            .ToList();
 
-        // Check if the current question is already the ONLY unanswered question
-        bool isAlreadyAtOnlyUnanswered = 
-            unansweredGroup.Count == 1 && 
-            unansweredGroup[0].QuestionId == currentQuestion?.QuestionId;
+        // If no flagged and no unanswered questions, nothing to reorder
+        if (flaggedGroup.Count == 0 && unansweredGroup.Count == 0) return;
 
-        if (isAlreadyAtOnlyUnanswered)
+        // Check if the current question is already the ONLY question needing attention
+        bool isAlreadyAtOnlyRemaining = 
+            (flaggedGroup.Count + unansweredGroup.Count == 1) && 
+            (flaggedGroup.FirstOrDefault()?.QuestionId == currentQuestion?.QuestionId ||
+             unansweredGroup.FirstOrDefault()?.QuestionId == currentQuestion?.QuestionId);
+
+        if (isAlreadyAtOnlyRemaining)
         {
-            navigationFeedback = "This is your only remaining unanswered question. Choose an answer or click 'Finish & Submit'.";
+            navigationFeedback = "This is your only remaining question to review. Choose an answer or click 'Finish & Submit'.";
             return;
         }
 
-        // Assign reordered list
-        testData.Questions = answeredGroup.Concat(unansweredGroup).ToList();
+        // Assign reordered list: Clean answered first, then Flagged (answered first, then unanswered), then Unanswered
+        testData.Questions = answeredGroup
+            .Concat(flaggedAnsweredGroup)
+            .Concat(flaggedUnansweredGroup)
+            .Concat(unansweredGroup)
+            .ToList();
 
         // Fire background persistence of new question order
         _ = AutosaveQuestionOrderAsync(testData.Questions.Select(q => q.QuestionId).ToList());
 
-        // Target index is the start of the unanswered block
-        currentIndex = answeredGroup.Count;
-        navigationFeedback = $"Questions reordered: {unansweredGroup.Count} unanswered question(s) moved forward.";
+        // Target index: start of the flagged group if any, otherwise start of unanswered group
+        if (flaggedGroup.Count > 0)
+        {
+            currentIndex = answeredGroup.Count;
+            if (flaggedAnsweredGroup.Count > 0 && flaggedUnansweredGroup.Count > 0)
+            {
+                navigationFeedback = $"Questions reordered: {flaggedAnsweredGroup.Count} answered and {flaggedUnansweredGroup.Count} unanswered marked for review question(s) moved forward.";
+            }
+            else
+            {
+                navigationFeedback = $"Questions reordered: {flaggedGroup.Count} marked for review question(s) moved forward.";
+            }
+        }
+        else
+        {
+            currentIndex = answeredGroup.Count;
+            navigationFeedback = $"Questions reordered: {unansweredGroup.Count} unanswered question(s) moved forward.";
+        }
+
         StateHasChanged();
     }
 
