@@ -88,8 +88,8 @@ namespace AptitudeTest.Infrastructure.Services
                 globalRankPercentage = (int)Math.Max(1, Math.Ceiling((double)rank / totalCandidates * 100));
             }
 
-            // 7. Recent Tests (actual tests, up to 5)
-            var recentTests = allCompletedTests.Take(5).Select(t =>
+            // 7. Recent Tests (actual tests, ordered newest first)
+            var recentTests = allCompletedTests.Select(t =>
             {
                 string topicsDisplay = "General Aptitude";
                 if (!string.IsNullOrWhiteSpace(t.TopicsIncluded))

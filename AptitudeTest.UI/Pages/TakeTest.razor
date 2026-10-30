@@ -308,32 +308,76 @@ else if (testData != null && currentQuestion != null)
                     </div>
                 </div>
                 
-                <div class="p-6 overflow-y-auto flex-1">
-                    <div class="grid grid-cols-4 gap-3">
-                        @for (int i = 0; i < testData.Questions.Count; i++)
-                        {
-                            var q = testData.Questions[i];
-                            bool isCurrent = i == currentIndex;
-                            bool isAnswered = answers.ContainsKey(q.QuestionId);
-                            bool isFlagged = flaggedQuestionIds.Contains(q.QuestionId);
-                            int localIndex = i;
-                            
-                            string btnClass = "w-12 h-12 relative flex items-center justify-center text-sm font-bold rounded-lg transition-all " + 
-                                (isCurrent ? "border-2 border-brand text-brand shadow-sm font-extrabold " : 
-                                 isAnswered ? "bg-brand text-white border border-brand " : 
-                                 "bg-white border border-slate-200 text-slate-600 hover:border-slate-300 " );
+                <div class="p-6 flex-1 flex flex-col justify-between overflow-hidden">
+                    <div class="overflow-y-auto pr-1 flex-1">
+                        <div class="flex items-center justify-between text-xs text-slate-500 font-semibold mb-3">
+                            <span>Questions @(paletteStartIndex + 1)–@paletteEndIndex</span>
+                            @if (paletteTotalPages > 1)
+                            {
+                                <span class="text-slate-400">Page @paletteCurrentPage of @paletteTotalPages</span>
+                            }
+                        </div>
 
-                            <button type="button" @onclick="() => NavigateTo(localIndex)" class="@btnClass">
-                                @q.DisplayOrder
-                                @if (isFlagged)
-                                {
-                                    <span class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs">
-                                        <i class="ph-fill ph-push-pin text-[9px]"></i>
-                                    </span>
-                                }
-                            </button>
-                        }
+                        <div class="grid grid-cols-4 gap-3">
+                            @for (int i = paletteStartIndex; i < paletteEndIndex; i++)
+                            {
+                                var q = testData.Questions[i];
+                                bool isCurrent = i == currentIndex;
+                                bool isAnswered = answers.ContainsKey(q.QuestionId);
+                                bool isFlagged = flaggedQuestionIds.Contains(q.QuestionId);
+                                int localIndex = i;
+                                
+                                string btnClass = "w-12 h-12 relative flex items-center justify-center text-sm font-bold rounded-lg transition-all " + 
+                                    (isCurrent ? "border-2 border-brand text-brand shadow-sm font-extrabold " : 
+                                     isAnswered ? "bg-brand text-white border border-brand " : 
+                                     "bg-white border border-slate-200 text-slate-600 hover:border-slate-300 " );
+
+                                <button type="button" @onclick="() => NavigateTo(localIndex)" class="@btnClass">
+                                    @q.DisplayOrder
+                                    @if (isFlagged)
+                                    {
+                                        <span class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs">
+                                            <i class="ph-fill ph-push-pin text-[9px]"></i>
+                                        </span>
+                                    }
+                                </button>
+                            }
+                        </div>
                     </div>
+
+                    @if (paletteTotalPages > 1)
+                    {
+                        <!-- Palette Pagination Bar -->
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between mt-3">
+                            <button type="button"
+                                    @onclick="() => SetPalettePage(paletteCurrentPage - 1)"
+                                    disabled="@(paletteCurrentPage == 1)"
+                                    class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
+                                <i class="ph ph-caret-left text-xs"></i>
+                                <span>Prev</span>
+                            </button>
+
+                            <div class="flex items-center space-x-1">
+                                @for (int p = 1; p <= paletteTotalPages; p++)
+                                {
+                                    int pageNum = p;
+                                    <button type="button"
+                                            @onclick="() => SetPalettePage(pageNum)"
+                                            class="w-7 h-7 text-xs font-bold rounded-lg transition-colors @(pageNum == paletteCurrentPage ? "bg-brand text-white shadow-xs" : "border border-slate-200 text-slate-600 hover:bg-slate-50")">
+                                        @pageNum
+                                    </button>
+                                }
+                            </div>
+
+                            <button type="button"
+                                    @onclick="() => SetPalettePage(paletteCurrentPage + 1)"
+                                    disabled="@(paletteCurrentPage == paletteTotalPages)"
+                                    class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
+                                <span>Next</span>
+                                <i class="ph ph-caret-right text-xs"></i>
+                            </button>
+                        </div>
+                    }
                 </div>
 
                 <!-- Right-side Navigator Submit Button -->
@@ -674,6 +718,37 @@ else
     private int UnansweredCount => testData == null ? 0 : testData.Questions.Count(q => !answers.ContainsKey(q.QuestionId));
     private int FlaggedCount => testData == null ? 0 : testData.Questions.Count(q => flaggedQuestionIds.Contains(q.QuestionId));
 
+    // Palette Pagination State (e.g. 20 questions per palette page)
+    private int palettePageSize = 20;
+    private int paletteCurrentPage = 1;
+
+    private int paletteTotalPages => testData?.Questions == null || !testData.Questions.Any()
+        ? 1
+        : (int)Math.Ceiling((double)testData.Questions.Count / palettePageSize);
+
+    private int paletteStartIndex => (paletteCurrentPage - 1) * palettePageSize;
+    private int paletteEndIndex => Math.Min(paletteCurrentPage * palettePageSize, testData?.Questions?.Count ?? 0);
+
+    private void SetPalettePage(int page)
+    {
+        if (page >= 1 && page <= paletteTotalPages)
+        {
+            paletteCurrentPage = page;
+        }
+    }
+
+    private void EnsurePaletteShowsCurrentQuestion()
+    {
+        if (palettePageSize > 0 && currentIndex >= 0)
+        {
+            int requiredPage = (currentIndex / palettePageSize) + 1;
+            if (requiredPage >= 1 && requiredPage <= paletteTotalPages && requiredPage != paletteCurrentPage)
+            {
+                paletteCurrentPage = requiredPage;
+            }
+        }
+    }
+
     private string FormattedRemainingTime
     {
         get
@@ -853,7 +928,7 @@ else
                         // Pre-test start
                         isPreTestFullscreenPromptRequired = true;
                     }
-                    StateHasChanged();
+        StateHasChanged();
                 }
             }
         }
@@ -985,6 +1060,7 @@ else
         if (index >= 0 && index < (testData?.Questions.Count ?? 0))
         {
             currentIndex = index;
+            EnsurePaletteShowsCurrentQuestion();
         }
     }
 
@@ -999,6 +1075,7 @@ else
         if (currentIndex < testData.Questions.Count - 1)
         {
             currentIndex++;
+            EnsurePaletteShowsCurrentQuestion();
             return;
         }
 
@@ -1083,6 +1160,7 @@ else
             navigationFeedback = $"Questions reordered: {unansweredGroup.Count} unanswered question(s) moved forward.";
         }
 
+        EnsurePaletteShowsCurrentQuestion();
         StateHasChanged();
     }
 
@@ -1298,7 +1376,7 @@ else
         finally
         {
             isSubmitting = false;
-            StateHasChanged();
+        StateHasChanged();
         }
     }
 

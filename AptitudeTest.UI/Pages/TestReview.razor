@@ -342,27 +342,71 @@ else if (review != null && currentQuestion != null)
                     </div>
                 </div>
 
-                <div class="p-6 overflow-y-auto flex-1">
-                    <div class="grid grid-cols-4 gap-3">
-                        @for (int i = 0; i < filteredQuestions.Count; i++)
-                        {
-                            var q = filteredQuestions[i];
-                            bool isCurrent = i == filteredIndex;
-                            int idx = i;
+                <div class="p-6 flex-1 flex flex-col justify-between overflow-hidden">
+                    <div class="overflow-y-auto pr-1 flex-1">
+                        <div class="flex items-center justify-between text-xs text-slate-500 font-semibold mb-3">
+                            <span>Questions @(paletteStartIndex + 1)–@paletteEndIndex</span>
+                            @if (paletteTotalPages > 1)
+                            {
+                                <span class="text-slate-400">Page @paletteCurrentPage of @paletteTotalPages</span>
+                            }
+                        </div>
 
-                            string baseBg = q.Status == "Correct" ? "bg-emerald-50 text-emerald-800 border-emerald-300" :
-                                            q.Status == "Incorrect" ? "bg-rose-50 text-rose-800 border-rose-300" :
-                                            "bg-slate-50 text-slate-600 border-slate-200";
+                        <div class="grid grid-cols-4 gap-3">
+                            @for (int i = paletteStartIndex; i < paletteEndIndex; i++)
+                            {
+                                var q = filteredQuestions[i];
+                                bool isCurrent = i == filteredIndex;
+                                int idx = i;
 
-                            string ringStyle = isCurrent ? "ring-2 ring-brand ring-offset-1 font-extrabold" : "";
+                                string baseBg = q.Status == "Correct" ? "bg-emerald-50 text-emerald-800 border-emerald-300" :
+                                                q.Status == "Incorrect" ? "bg-rose-50 text-rose-800 border-rose-300" :
+                                                "bg-slate-50 text-slate-600 border-slate-200";
 
-                            <button type="button" 
-                                    @onclick="() => NavigateToFiltered(idx)" 
-                                    class="w-12 h-12 relative flex items-center justify-center text-sm font-bold rounded-lg border transition-all @baseBg @ringStyle">
-                                @q.DisplayOrder
-                            </button>
-                        }
+                                string ringStyle = isCurrent ? "ring-2 ring-brand ring-offset-1 font-extrabold" : "";
+
+                                <button type="button" 
+                                        @onclick="() => NavigateToFiltered(idx)" 
+                                        class="w-12 h-12 relative flex items-center justify-center text-sm font-bold rounded-lg border transition-all @baseBg @ringStyle">
+                                    @q.DisplayOrder
+                                </button>
+                            }
+                        </div>
                     </div>
+
+                    @if (paletteTotalPages > 1)
+                    {
+                        <!-- Palette Pagination Bar -->
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between mt-3">
+                            <button type="button"
+                                    @onclick="() => SetPalettePage(paletteCurrentPage - 1)"
+                                    disabled="@(paletteCurrentPage == 1)"
+                                    class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
+                                <i class="ph ph-caret-left text-xs"></i>
+                                <span>Prev</span>
+                            </button>
+
+                            <div class="flex items-center space-x-1">
+                                @for (int p = 1; p <= paletteTotalPages; p++)
+                                {
+                                    int pageNum = p;
+                                    <button type="button"
+                                            @onclick="() => SetPalettePage(pageNum)"
+                                            class="w-7 h-7 text-xs font-bold rounded-lg transition-colors @(pageNum == paletteCurrentPage ? "bg-brand text-white shadow-xs" : "border border-slate-200 text-slate-600 hover:bg-slate-50")">
+                                        @pageNum
+                                    </button>
+                                }
+                            </div>
+
+                            <button type="button"
+                                    @onclick="() => SetPalettePage(paletteCurrentPage + 1)"
+                                    disabled="@(paletteCurrentPage == paletteTotalPages)"
+                                    class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
+                                <span>Next</span>
+                                <i class="ph ph-caret-right text-xs"></i>
+                            </button>
+                        </div>
+                    }
                 </div>
 
                 <div class="p-4 border-t border-slate-100 bg-slate-50">
@@ -388,6 +432,37 @@ else if (review != null && currentQuestion != null)
 
     private string activeFilter = "All"; // "All", "Incorrect", "Unanswered", "Flagged"
     private int filteredIndex = 0;
+
+    // Palette Pagination State (e.g. 20 questions per palette page)
+    private int palettePageSize = 20;
+    private int paletteCurrentPage = 1;
+
+    private int paletteTotalPages => !filteredQuestions.Any()
+        ? 1
+        : (int)Math.Ceiling((double)filteredQuestions.Count / palettePageSize);
+
+    private int paletteStartIndex => (paletteCurrentPage - 1) * palettePageSize;
+    private int paletteEndIndex => Math.Min(paletteCurrentPage * palettePageSize, filteredQuestions.Count);
+
+    private void SetPalettePage(int page)
+    {
+        if (page >= 1 && page <= paletteTotalPages)
+        {
+            paletteCurrentPage = page;
+        }
+    }
+
+    private void EnsurePaletteShowsCurrentQuestion()
+    {
+        if (palettePageSize > 0 && filteredIndex >= 0)
+        {
+            int requiredPage = (filteredIndex / palettePageSize) + 1;
+            if (requiredPage >= 1 && requiredPage <= paletteTotalPages && requiredPage != paletteCurrentPage)
+            {
+                paletteCurrentPage = requiredPage;
+            }
+        }
+    }
 
     private List<TestReviewQuestionDto> filteredQuestions => review == null ? new() : activeFilter switch
     {
@@ -427,6 +502,7 @@ else if (review != null && currentQuestion != null)
     {
         activeFilter = filter;
         filteredIndex = 0;
+        paletteCurrentPage = 1;
         await ScrollToTopAsync();
     }
 
@@ -435,6 +511,7 @@ else if (review != null && currentQuestion != null)
         if (index >= 0 && index < filteredQuestions.Count)
         {
             filteredIndex = index;
+            EnsurePaletteShowsCurrentQuestion();
             await ScrollToTopAsync();
         }
     }
@@ -444,6 +521,7 @@ else if (review != null && currentQuestion != null)
         if (filteredIndex > 0)
         {
             filteredIndex--;
+            EnsurePaletteShowsCurrentQuestion();
             await ScrollToTopAsync();
         }
     }
@@ -453,6 +531,7 @@ else if (review != null && currentQuestion != null)
         if (filteredIndex < filteredQuestions.Count - 1)
         {
             filteredIndex++;
+            EnsurePaletteShowsCurrentQuestion();
             await ScrollToTopAsync();
         }
     }
