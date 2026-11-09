@@ -107,7 +107,7 @@ else
                         var pct = rt.TotalQuestions > 0 ? (int)Math.Max(12, Math.Min(100, Math.Round((double)rt.Score / rt.TotalQuestions * 100))) : 12;
                         <div class="flex-1 bg-brand rounded-t-sm shadow-[0_0_8px_rgba(79,70,229,0.25)] transition-all"
                              style="height: @(pct)%;"
-                             title="Score: @rt.Score/@rt.TotalQuestions (@pct%)"></div>
+                             title="Score: @rt.Score/@rt.TotalQuestions (@pct%) • @FormatLocalDate(rt.Date).ToString("MMM dd, yyyy")"></div>
                     }
                 }
                 else
@@ -139,16 +139,45 @@ else
 
     <!-- Recent Test History Table -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
-        <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-[#fcfdff]">
-            <h3 class="text-lg font-bold text-slate-800">Recent Test History</h3>
-            <span class="text-xs text-slate-400">@dashboardData.RecentTests.Count completed</span>
+        <div class="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#fcfdff]">
+            <div class="flex items-center space-x-3">
+                <h3 class="text-lg font-bold text-slate-800">Recent Test History</h3>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-50 text-brand">
+                    @(filteredRecentTests.Count) @(filteredRecentTests.Count == 1 ? "test" : "tests")
+                </span>
+            </div>
+            
+            <div class="flex items-center space-x-3 flex-wrap gap-2">
+                <!-- Date Filter Selector -->
+                <div class="flex items-center space-x-1.5 text-xs">
+                    <span class="text-slate-400 font-medium hidden md:inline">Date:</span>
+                    <select @bind="selectedDateFilter" @bind:after="OnDateFilterChanged" class="border border-slate-200 text-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand shadow-xs">
+                        <option value="All">All Dates</option>
+                        <option value="Today">Today</option>
+                        <option value="Past7Days">Past 7 Days</option>
+                        <option value="Past30Days">Past 30 Days</option>
+                        <option value="ThisYear">This Year</option>
+                    </select>
+                </div>
+
+                <!-- Sort Order Toggle Button -->
+                <button type="button" @onclick="ToggleDateSort" class="inline-flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-xs" title="Click to toggle Newest/Oldest">
+                    <i class="ph @(sortDateDescending ? "ph-sort-descending" : "ph-sort-ascending") text-brand text-sm"></i>
+                    <span>@(sortDateDescending ? "Newest First" : "Oldest First")</span>
+                </button>
+            </div>
         </div>
         
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead>
                     <tr class="text-slate-500 border-b border-slate-100 font-medium">
-                        <th class="px-6 py-4 font-semibold">Date</th>
+                        <th @onclick="ToggleDateSort" class="px-6 py-4 font-semibold cursor-pointer hover:text-brand select-none transition-colors group" title="Click to toggle date sort order">
+                            <div class="flex items-center space-x-1.5">
+                                <span>Date</span>
+                                <i class="ph @(sortDateDescending ? "ph-arrow-down" : "ph-arrow-up") text-brand font-bold text-xs"></i>
+                            </div>
+                        </th>
                         <th class="px-6 py-4 font-semibold">Topic(s)</th>
                         <th class="px-6 py-4 font-semibold">Difficulty</th>
                         <th class="px-6 py-4 font-semibold">Score</th>
@@ -167,12 +196,42 @@ else
                             </td>
                         </tr>
                     }
+                    else if (!filteredRecentTests.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="px-6 py-12 text-center text-slate-400">
+                                <i class="ph ph-calendar-x text-3xl mb-2 text-slate-300 block"></i>
+                                <span class="font-semibold text-slate-600 block mb-1">No tests found for the selected date range</span>
+                                <p class="text-xs text-slate-400 max-w-sm mx-auto">Try selecting "All Dates" to view your complete assessment history.</p>
+                                <button type="button" @onclick="ResetDateFilter" class="mt-3 inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-brand bg-brand-50 hover:bg-brand-100 transition-colors">
+                                    <i class="ph ph-arrow-counter-clockwise"></i>
+                                    <span>Reset to All Dates</span>
+                                </button>
+                            </td>
+                        </tr>
+                    }
                     else
                     {
                         @foreach (var test in pagedRecentTests)
                         {
                             <tr class="hover:bg-slate-50/50 transition-colors">
-                                <td class="px-6 py-4 text-slate-600">@test.Date.ToString("MMM dd, yyyy")</td>
+                                <td class="px-6 py-4">
+                                    <div class="flex flex-col">
+                                        <div class="flex items-center space-x-2">
+                                            <span class="font-semibold text-slate-800">@FormatLocalDate(test.Date).ToString("MMM dd, yyyy")</span>
+                                            @if (GetDateBadge(test.Date) != null)
+                                            {
+                                                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold @(GetDateBadge(test.Date) == "Today" ? "bg-emerald-50 text-emerald-600 border border-emerald-200" : "bg-slate-100 text-slate-600 border border-slate-200")">
+                                                    @GetDateBadge(test.Date)
+                                                </span>
+                                            }
+                                        </div>
+                                        <span class="text-xs text-slate-400 mt-0.5 flex items-center space-x-1">
+                                            <i class="ph ph-clock text-[11px]"></i>
+                                            <span>@FormatLocalDate(test.Date).ToString("hh:mm tt")</span>
+                                        </span>
+                                    </div>
+                                </td>
                                 <td class="px-6 py-4 text-slate-800 font-medium">@test.Topics</td>
                                 <td class="px-6 py-4">
                                     @if (test.DominantDifficulty == "Hard")
@@ -205,15 +264,19 @@ else
             </table>
         </div>
         
-        @if (dashboardData.RecentTests.Any())
+        @if (filteredRecentTests.Any())
         {
             int startItem = ((historyCurrentPage - 1) * historyPageSize) + 1;
-            int endItem = Math.Min(historyCurrentPage * historyPageSize, dashboardData.RecentTests.Count);
+            int endItem = Math.Min(historyCurrentPage * historyPageSize, filteredRecentTests.Count);
 
             <!-- Pagination Footer -->
             <div class="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white">
                 <span class="text-xs text-slate-500 font-medium">
-                    Showing <span class="font-bold text-slate-700">@startItem</span> to <span class="font-bold text-slate-700">@endItem</span> of <span class="font-bold text-slate-700">@dashboardData.RecentTests.Count</span> entries
+                    Showing <span class="font-bold text-slate-700">@startItem</span> to <span class="font-bold text-slate-700">@endItem</span> of <span class="font-bold text-slate-700">@filteredRecentTests.Count</span> entries
+                    @if (filteredRecentTests.Count != dashboardData.RecentTests.Count)
+                    {
+                        <span class="text-slate-400"> (filtered from @dashboardData.RecentTests.Count total)</span>
+                    }
                 </span>
 
                 @if (historyTotalPages > 1)
@@ -269,17 +332,74 @@ else
 
     private int historyCurrentPage = 1;
     private int historyPageSize = 5;
+    private string selectedDateFilter = "All";
+    private bool sortDateDescending = true;
 
-    private int historyTotalPages => dashboardData?.RecentTests == null || !dashboardData.RecentTests.Any()
+    private DateTime FormatLocalDate(DateTime date)
+    {
+        return date.Kind == DateTimeKind.Utc
+            ? date.ToLocalTime()
+            : (date.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(date, DateTimeKind.Utc).ToLocalTime() : date);
+    }
+
+    private string? GetDateBadge(DateTime testDate)
+    {
+        var testLocalDate = FormatLocalDate(testDate).Date;
+        var today = DateTime.Today;
+        if (testLocalDate == today) return "Today";
+        if (testLocalDate == today.AddDays(-1)) return "Yesterday";
+        return null;
+    }
+
+    private void ToggleDateSort()
+    {
+        sortDateDescending = !sortDateDescending;
+        historyCurrentPage = 1;
+    }
+
+    private void OnDateFilterChanged()
+    {
+        historyCurrentPage = 1;
+    }
+
+    private void ResetDateFilter()
+    {
+        selectedDateFilter = "All";
+        historyCurrentPage = 1;
+    }
+
+    private List<RecentTestDto> filteredRecentTests
+    {
+        get
+        {
+            if (dashboardData?.RecentTests == null) return new();
+
+            var query = dashboardData.RecentTests.AsEnumerable();
+            var today = DateTime.Today;
+
+            query = selectedDateFilter switch
+            {
+                "Today" => query.Where(t => FormatLocalDate(t.Date).Date == today),
+                "Past7Days" => query.Where(t => FormatLocalDate(t.Date).Date >= today.AddDays(-7)),
+                "Past30Days" => query.Where(t => FormatLocalDate(t.Date).Date >= today.AddDays(-30)),
+                "ThisYear" => query.Where(t => FormatLocalDate(t.Date).Year == today.Year),
+                _ => query
+            };
+
+            return sortDateDescending
+                ? query.OrderByDescending(t => t.Date).ToList()
+                : query.OrderBy(t => t.Date).ToList();
+        }
+    }
+
+    private int historyTotalPages => !filteredRecentTests.Any()
         ? 1
-        : (int)Math.Ceiling((double)dashboardData.RecentTests.Count / historyPageSize);
+        : (int)Math.Ceiling((double)filteredRecentTests.Count / historyPageSize);
 
-    private List<RecentTestDto> pagedRecentTests => dashboardData?.RecentTests == null
-        ? new()
-        : dashboardData.RecentTests
-            .Skip((historyCurrentPage - 1) * historyPageSize)
-            .Take(historyPageSize)
-            .ToList();
+    private List<RecentTestDto> pagedRecentTests => filteredRecentTests
+        .Skip((historyCurrentPage - 1) * historyPageSize)
+        .Take(historyPageSize)
+        .ToList();
 
     private void GoToHistoryPage(int page)
     {

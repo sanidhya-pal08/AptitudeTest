@@ -377,34 +377,60 @@ else if (review != null && currentQuestion != null)
                     @if (paletteTotalPages > 1)
                     {
                         <!-- Palette Pagination Bar -->
-                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between mt-3">
-                            <button type="button"
-                                    @onclick="() => SetPalettePage(paletteCurrentPage - 1)"
-                                    disabled="@(paletteCurrentPage == 1)"
-                                    class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
-                                <i class="ph ph-caret-left text-xs"></i>
-                                <span>Prev</span>
-                            </button>
-
-                            <div class="flex items-center space-x-1">
-                                @for (int p = 1; p <= paletteTotalPages; p++)
-                                {
-                                    int pageNum = p;
-                                    <button type="button"
-                                            @onclick="() => SetPalettePage(pageNum)"
-                                            class="w-7 h-7 text-xs font-bold rounded-lg transition-colors @(pageNum == paletteCurrentPage ? "bg-brand text-white shadow-xs" : "border border-slate-200 text-slate-600 hover:bg-slate-50")">
-                                        @pageNum
-                                    </button>
-                                }
+                        <div class="pt-3 border-t border-slate-100 flex flex-col gap-2.5 mt-3">
+                            <!-- Direct Page Jump Input -->
+                            <div class="flex items-center justify-between text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+                                <span class="font-medium text-slate-600">Page</span>
+                                <div class="flex items-center space-x-1.5">
+                                    <input type="number"
+                                           min="1"
+                                           max="@paletteTotalPages"
+                                           value="@paletteCurrentPage"
+                                           @onchange="OnPaletteInputChange"
+                                           class="w-12 h-7 text-center font-bold text-slate-800 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand text-xs shadow-xs"
+                                           title="Enter page number" />
+                                    <span class="text-slate-400 font-medium">of @paletteTotalPages</span>
+                                </div>
                             </div>
 
-                            <button type="button"
-                                    @onclick="() => SetPalettePage(paletteCurrentPage + 1)"
-                                    disabled="@(paletteCurrentPage == paletteTotalPages)"
-                                    class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
-                                <span>Next</span>
-                                <i class="ph ph-caret-right text-xs"></i>
-                            </button>
+                            <!-- Navigation Buttons: First, Previous, Next, Last -->
+                            <div class="grid grid-cols-4 gap-1">
+                                <button type="button"
+                                        @onclick="() => SetPalettePage(1)"
+                                        disabled="@(paletteCurrentPage == 1)"
+                                        class="py-1.5 px-0.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                        title="Go to First Page">
+                                    <i class="ph ph-caret-double-left text-[11px]"></i>
+                                    <span>First</span>
+                                </button>
+
+                                <button type="button"
+                                        @onclick="() => SetPalettePage(paletteCurrentPage - 1)"
+                                        disabled="@(paletteCurrentPage == 1)"
+                                        class="py-1.5 px-0.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                        title="Go to Previous Page">
+                                    <i class="ph ph-caret-left text-[11px]"></i>
+                                    <span>Previous</span>
+                                </button>
+
+                                <button type="button"
+                                        @onclick="() => SetPalettePage(paletteCurrentPage + 1)"
+                                        disabled="@(paletteCurrentPage == paletteTotalPages)"
+                                        class="py-1.5 px-0.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                        title="Go to Next Page">
+                                    <span>Next</span>
+                                    <i class="ph ph-caret-right text-[11px]"></i>
+                                </button>
+
+                                <button type="button"
+                                        @onclick="() => SetPalettePage(paletteTotalPages)"
+                                        disabled="@(paletteCurrentPage == paletteTotalPages)"
+                                        class="py-1.5 px-0.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                        title="Go to Last Page">
+                                    <span>Last</span>
+                                    <i class="ph ph-caret-double-right text-[11px]"></i>
+                                </button>
+                            </div>
                         </div>
                     }
                 </div>
@@ -449,6 +475,15 @@ else if (review != null && currentQuestion != null)
         if (page >= 1 && page <= paletteTotalPages)
         {
             paletteCurrentPage = page;
+        }
+    }
+
+    private void OnPaletteInputChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int targetPage))
+        {
+            targetPage = Math.Clamp(targetPage, 1, paletteTotalPages);
+            SetPalettePage(targetPage);
         }
     }
 

@@ -24,7 +24,7 @@ namespace AptitudeTest.Infrastructure.Services
             // 1. Fetch all completed tests for this candidate to calculate accurate lifetime statistics
             var allCompletedTests = await _context.Tests
                 .Where(t => t.UserId == candidateUserId && t.Status == AptitudeTest.Shared.Enums.TestStatus.Completed)
-                .OrderByDescending(t => t.CompletedAt ?? DateTime.MinValue)
+                .OrderByDescending(t => t.CompletedAt ?? t.StartedAt)
                 .ThenByDescending(t => t.Id)
                 .ToListAsync();
 
@@ -128,10 +128,11 @@ namespace AptitudeTest.Infrastructure.Services
                     else dominantDiff = "Medium";
                 }
 
+                var testDate = t.CompletedAt ?? t.StartedAt ?? DateTime.UtcNow;
                 return new RecentTestDto
                 {
                     TestId = t.Id,
-                    Date = t.CompletedAt ?? DateTime.UtcNow,
+                    Date = testDate,
                     Topics = topicsDisplay,
                     DominantDifficulty = dominantDiff,
                     Score = t.OverallScore ?? 0,
@@ -140,7 +141,9 @@ namespace AptitudeTest.Infrastructure.Services
                     TimeLimitMinutes = t.TimeLimitMinutes,
                     IsAutoSubmitted = t.IsAutoSubmitted
                 };
-            }).ToList();
+            })
+            .OrderByDescending(t => t.Date)
+            .ToList();
 
             return new DashboardResponseDto
             {

@@ -4,13 +4,9 @@ namespace AptitudeTest.Shared.Enums
 {
     public enum CandidateLevel
     {
-        Beginner,
-        Intermediate,
-        Skilled,
-        Advanced,
-        Expert,
-        Master,
-        Grandmaster
+        Beginner = 0,
+        Intermediate = 1,
+        Expert = 2
     }
 }
 
