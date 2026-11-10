@@ -32,6 +32,23 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
+        [HttpGet("{id:guid}")]
+        public async Task<IActionResult> GetQuestionById(Guid id)
+        {
+            try
+            {
+                var question = await _questionService.GetQuestionByIdAsync(id);
+                if (question == null)
+                    return NotFound(new { Error = "Question not found." });
+
+                return Ok(question);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = ex.Message });
+            }
+        }
+
         [HttpPost]
         [Authorize(Roles = "Admin")] // Only Admins can create new questions
         public async Task<IActionResult> CreateQuestion([FromBody] QuestionCreateDto dto)
@@ -42,7 +59,46 @@ namespace AptitudeTest.API.Controllers
             try
             {
                 var newQuestion = await _questionService.CreateQuestionAsync(dto);
-                return CreatedAtAction(nameof(GetAllQuestions), new { id = newQuestion.Id }, newQuestion);
+                return CreatedAtAction(nameof(GetQuestionById), new { id = newQuestion.Id }, newQuestion);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = ex.Message });
+            }
+        }
+
+        [HttpPut("{id:guid}")]
+        [Authorize(Roles = "Admin")] // Only Admins can edit questions
+        public async Task<IActionResult> UpdateQuestion(Guid id, [FromBody] QuestionCreateDto dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            try
+            {
+                var updated = await _questionService.UpdateQuestionAsync(id, dto);
+                if (updated == null)
+                    return NotFound(new { Error = "Question not found." });
+
+                return Ok(updated);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = ex.Message });
+            }
+        }
+
+        [HttpDelete("{id:guid}")]
+        [Authorize(Roles = "Admin")] // Only Admins can delete questions
+        public async Task<IActionResult> DeleteQuestion(Guid id)
+        {
+            try
+            {
+                var (success, message) = await _questionService.DeleteQuestionAsync(id);
+                if (!success)
+                    return NotFound(new { Error = message });
+
+                return Ok(new { Message = message });
             }
             catch (Exception ex)
             {

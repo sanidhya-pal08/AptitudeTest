@@ -41,6 +41,15 @@ namespace AptitudeTest.Infrastructure.Services
             return _mapper.Map<IEnumerable<QuestionResponseDto>>(questions);
         }
 
+        public async Task<QuestionResponseDto?> GetQuestionByIdAsync(Guid questionId)
+        {
+            var question = await _context.Questions
+                .Include(q => q.Options.OrderBy(o => o.DisplayOrder))
+                .FirstOrDefaultAsync(q => q.Id == questionId);
+
+            return question == null ? null : _mapper.Map<QuestionResponseDto>(question);
+        }
+
         public async Task<QuestionResponseDto> CreateQuestionAsync(QuestionCreateDto dto)
         {
             var question = _mapper.Map<Question>(dto);
@@ -72,6 +81,52 @@ namespace AptitudeTest.Infrastructure.Services
             return _mapper.Map<QuestionResponseDto>(question);
         }
 
+        public async Task<QuestionResponseDto?> UpdateQuestionAsync(Guid questionId, QuestionCreateDto dto)
+        {
+            var question = await _context.Questions
+                .Include(q => q.Options)
+                .FirstOrDefaultAsync(q => q.Id == questionId);
+
+            if (question == null) return null;
+
+            question.Category = dto.Category;
+            question.SubTopic = dto.SubTopic;
+            question.Difficulty = (Difficulty)dto.Difficulty;
+            question.QuestionText = dto.QuestionText;
+            question.ImageUrls = dto.ImageUrls ?? new List<string>();
+            question.Explanation = dto.Explanation;
+
+            // Remove existing options and add updated options
+            _context.QuestionOptions.RemoveRange(question.Options);
+            question.Options.Clear();
+
+            for (int i = 0; i < dto.Options.Count; i++)
+            {
+                var option = new QuestionOption
+                {
+                    Id = Guid.NewGuid(),
+                    QuestionId = question.Id,
+                    OptionText = dto.Options[i],
+                    DisplayOrder = i + 1
+                };
+                question.Options.Add(option);
+
+                if (i == dto.CorrectOptionIndex)
+                {
+                    question.CorrectAnswerId = option.Id;
+                }
+            }
+
+            if (question.CorrectAnswerId == null && question.Options.Any())
+            {
+                question.CorrectAnswerId = question.Options.First().Id;
+            }
+
+            await _context.SaveChangesAsync();
+
+            return _mapper.Map<QuestionResponseDto>(question);
+        }
+
         public async Task<QuestionResponseDto?> ToggleQuestionStatusAsync(Guid questionId)
         {
             var question = await _context.Questions
@@ -84,6 +139,32 @@ namespace AptitudeTest.Infrastructure.Services
             await _context.SaveChangesAsync();
 
             return _mapper.Map<QuestionResponseDto>(question);
+        }
+
+        public async Task<(bool Success, string Message)> DeleteQuestionAsync(Guid questionId)
+        {
+            var question = await _context.Questions
+                .Include(q => q.Options)
+                .FirstOrDefaultAsync(q => q.Id == questionId);
+
+            if (question == null)
+            {
+                return (false, "Question not found.");
+            }
+
+            bool isUsedInTests = await _context.TestQuestions.AnyAsync(tq => tq.QuestionId == questionId);
+            if (isUsedInTests)
+            {
+                // Soft-delete to preserve candidate assessment history
+                question.Status = false;
+                await _context.SaveChangesAsync();
+                return (true, "Question was assigned in tests and has been archived (soft-deleted) to protect exam history.");
+            }
+
+            _context.QuestionOptions.RemoveRange(question.Options);
+            _context.Questions.Remove(question);
+            await _context.SaveChangesAsync();
+            return (true, "Question permanently deleted from the question bank.");
         }
 
         public const int MaxOptionCount = 5;
