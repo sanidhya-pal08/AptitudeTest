@@ -204,7 +204,7 @@ else if (review != null && currentQuestion != null)
                         <!-- Question Statement Card -->
                         <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
                             <p class="text-lg text-slate-800 leading-relaxed font-medium">
-                                <span class="font-bold text-slate-900">Question @currentQuestion.DisplayOrder:</span> @currentQuestion.QuestionText
+                                <span class="font-bold text-slate-900">Question @currentQuestion.DisplayOrder:</span> <MathText Text="@currentQuestion.QuestionText" />
                             </p>
 
                             @if (currentQuestion.ImageUrls != null && currentQuestion.ImageUrls.Any())
@@ -252,7 +252,7 @@ else if (review != null && currentQuestion != null)
                                                 @letter
                                             </div>
                                             <span class="text-slate-800 font-medium select-none">
-                                                @opt.OptionText
+                                                <MathText Text="@opt.OptionText" />
                                             </span>
                                         </div>
 
@@ -296,9 +296,9 @@ else if (review != null && currentQuestion != null)
 
                             @if (!string.IsNullOrWhiteSpace(currentQuestion.Explanation))
                             {
-                                <p class="text-slate-700 text-sm leading-relaxed whitespace-pre-line font-medium">
-                                    @currentQuestion.Explanation
-                                </p>
+                                <div class="text-slate-700 text-sm leading-relaxed whitespace-pre-line font-medium">
+                                    <MathText Text="@currentQuestion.Explanation" IsBlock="true" />
+                                </div>
                             }
                             else
                             {

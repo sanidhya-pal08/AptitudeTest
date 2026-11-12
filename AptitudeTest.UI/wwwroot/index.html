@@ -13,7 +13,20 @@
     <link href="AptitudeTest.UI.styles.css" rel="stylesheet" />
     <style>
         #blazor-error-ui { display: none !important; }
+        .katex-display {
+            margin: 0.5em 0 !important;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+        .katex {
+            font-size: 1.05em;
+        }
     </style>
+    
+    <!-- KaTeX Math Rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
     
     <!-- Phosphor Icons -->
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
@@ -82,6 +95,36 @@
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+        };
+
+        window.renderMathToElement = function (element, text) {
+            if (!element) return;
+            element.textContent = text || '';
+            if (!text || (!text.includes('$') && !text.includes('\\'))) {
+                return;
+            }
+
+            const tryRender = (attemptsLeft) => {
+                if (typeof renderMathInElement !== 'undefined') {
+                    try {
+                        renderMathInElement(element, {
+                            delimiters: [
+                                { left: '$$', right: '$$', display: true },
+                                { left: '$', right: '$', display: false },
+                                { left: '\\(', right: '\\)', display: false },
+                                { left: '\\[', right: '\\]', display: true }
+                            ],
+                            throwOnError: false
+                        });
+                    } catch (err) {
+                        console.warn('KaTeX render warning:', err);
+                    }
+                } else if (attemptsLeft > 0) {
+                    setTimeout(() => tryRender(attemptsLeft - 1), 50);
+                }
+            };
+
+            tryRender(10);
         };
     </script>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>

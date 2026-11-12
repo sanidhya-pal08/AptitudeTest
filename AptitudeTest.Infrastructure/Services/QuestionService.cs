@@ -96,31 +96,63 @@ namespace AptitudeTest.Infrastructure.Services
             question.ImageUrls = dto.ImageUrls ?? new List<string>();
             question.Explanation = dto.Explanation;
 
-            // Remove existing options and add updated options
-            _context.QuestionOptions.RemoveRange(question.Options);
-            question.Options.Clear();
+            // Update options in-place to preserve relationships and avoid concurrency conflicts
+            var existingOptions = question.Options.OrderBy(o => o.DisplayOrder).ToList();
+            int newCount = dto.Options.Count;
+            int currentCount = existingOptions.Count;
 
-            for (int i = 0; i < dto.Options.Count; i++)
+            Guid? newCorrectAnswerId = null;
+
+            // 1. Update existing options in-place
+            int commonCount = Math.Min(currentCount, newCount);
+            for (int i = 0; i < commonCount; i++)
             {
-                var option = new QuestionOption
-                {
-                    Id = Guid.NewGuid(),
-                    QuestionId = question.Id,
-                    OptionText = dto.Options[i],
-                    DisplayOrder = i + 1
-                };
-                question.Options.Add(option);
+                var opt = existingOptions[i];
+                opt.OptionText = dto.Options[i];
+                opt.DisplayOrder = i + 1;
 
                 if (i == dto.CorrectOptionIndex)
                 {
-                    question.CorrectAnswerId = option.Id;
+                    newCorrectAnswerId = opt.Id;
                 }
             }
 
-            if (question.CorrectAnswerId == null && question.Options.Any())
+            // 2. If fewer options than before, remove the extras
+            if (currentCount > newCount)
             {
-                question.CorrectAnswerId = question.Options.First().Id;
+                for (int i = newCount; i < currentCount; i++)
+                {
+                    var optToRemove = existingOptions[i];
+                    _context.QuestionOptions.Remove(optToRemove);
+                    question.Options.Remove(optToRemove);
+                }
             }
+
+            // 3. If more options than before, add the new ones
+            if (newCount > currentCount)
+            {
+                for (int i = currentCount; i < newCount; i++)
+                {
+                    var newOpt = new QuestionOption
+                    {
+                        Id = Guid.NewGuid(),
+                        QuestionId = question.Id,
+                        OptionText = dto.Options[i],
+                        DisplayOrder = i + 1,
+                        TenantId = question.TenantId
+                    };
+                    _context.QuestionOptions.Add(newOpt);
+                    question.Options.Add(newOpt);
+
+                    if (i == dto.CorrectOptionIndex)
+                    {
+                        newCorrectAnswerId = newOpt.Id;
+                    }
+                }
+            }
+
+            // Ensure CorrectAnswerId is set
+            question.CorrectAnswerId = newCorrectAnswerId ?? question.Options.FirstOrDefault()?.Id;
 
             await _context.SaveChangesAsync();
 

@@ -1,0 +1,40 @@
+@inject IJSRuntime JSRuntime
+
+@if (IsBlock)
+{
+    <div @ref="containerRef" class="@Class"></div>
+}
+else
+{
+    <span @ref="containerRef" class="@Class"></span>
+}
+
+@code {
+    [Parameter]
+    public string? Text { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public bool IsBlock { get; set; } = false;
+
+    private ElementReference containerRef;
+    private string? _lastRenderedText;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender || Text != _lastRenderedText)
+        {
+            _lastRenderedText = Text;
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("renderMathToElement", containerRef, Text ?? string.Empty);
+            }
+            catch
+            {
+                // Ignore JS interop exceptions during component disposal/teardown
+            }
+        }
+    }
+}
