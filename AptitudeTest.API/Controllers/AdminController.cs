@@ -45,5 +45,19 @@ namespace AptitudeTest.API.Controllers
                 return StatusCode(500, new { Error = "An error occurred fetching users." });
             }
         }
+
+        [HttpGet("dashboard-activity")]
+        public async Task<IActionResult> GetDashboardActivity()
+        {
+            try
+            {
+                var activity = await _adminService.GetDashboardActivityAsync();
+                return Ok(activity);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = "An error occurred fetching dashboard activity: " + ex.Message });
+            }
+        }
     }
 }

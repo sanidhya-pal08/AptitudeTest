@@ -8,5 +8,6 @@ namespace AptitudeTest.Shared.Interfaces
     {
         Task<List<CandidateSummaryDto>> GetCandidatesAsync();
         Task<List<UserSummaryDto>> GetAllUsersAsync();
+        Task<AdminDashboardActivityDto> GetDashboardActivityAsync();
     }
 }

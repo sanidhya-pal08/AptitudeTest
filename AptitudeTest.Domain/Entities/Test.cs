@@ -16,6 +16,7 @@ namespace AptitudeTest.Domain.Entities
         public TestStatus Status { get; set; }
         public bool NegativeMarkingEnabled { get; set; }
         public DateTime? CompletedAt { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public int TimeLimitMinutes { get; set; } = 45;
         public DateTime? StartedAt { get; set; }

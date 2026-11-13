@@ -66,6 +66,10 @@ namespace AptitudeTest.Infrastructure.Data
                 .HasDefaultValue(45);
 
             modelBuilder.Entity<Test>()
+                .Property(t => t.CreatedAt)
+                .HasDefaultValueSql("GETUTCDATE()");
+
+            modelBuilder.Entity<Test>()
                 .Property(t => t.ShuffleQuestions)
                 .HasDefaultValue(true);
 
