@@ -24,6 +24,21 @@ namespace AptitudeTest.Infrastructure.Services
             _context = context;
         }
 
+        private static string GetDisplayName(User? user)
+        {
+            if (user == null) return "Candidate";
+            if (!string.IsNullOrWhiteSpace(user.UserName) && !user.UserName.Contains('@'))
+            {
+                return user.UserName;
+            }
+            if (!string.IsNullOrWhiteSpace(user.Email))
+            {
+                var prefix = user.Email.Split('@')[0];
+                return char.ToUpper(prefix[0]) + (prefix.Length > 1 ? prefix.Substring(1) : "");
+            }
+            return "Candidate";
+        }
+
         public async Task<List<CandidateSummaryDto>> GetCandidatesAsync()
         {
             // We bypass the Tenant filter here to allow the Admin to see candidates across all tenants for assignment
@@ -53,7 +68,8 @@ namespace AptitudeTest.Infrastructure.Services
             return candidates.Select(c => new CandidateSummaryDto
             {
                 UserId = c.Id,
-                Email = c.Email,
+                DisplayName = GetDisplayName(c),
+                Email = c.Email ?? c.UserName ?? "candidate@test.com",
                 Level = profiles.ContainsKey(c.Id) ? profiles[c.Id].Level.ToString() : "Beginner",
                 TenantId = string.IsNullOrEmpty(c.TenantId) ? "Unknown Tenant" : c.TenantId
             }).ToList();
@@ -122,21 +138,6 @@ namespace AptitudeTest.Infrastructure.Services
                 }
                 catch { }
                 return new List<string> { topicsJson };
-            }
-
-            string GetDisplayName(User? user)
-            {
-                if (user == null) return "Candidate";
-                if (!string.IsNullOrWhiteSpace(user.UserName) && !user.UserName.Contains('@'))
-                {
-                    return user.UserName;
-                }
-                if (!string.IsNullOrWhiteSpace(user.Email))
-                {
-                    var prefix = user.Email.Split('@')[0];
-                    return char.ToUpper(prefix[0]) + (prefix.Length > 1 ? prefix.Substring(1) : "");
-                }
-                return "Candidate";
             }
 
             AdminTestCandidateDto MapCandidate(Test t)

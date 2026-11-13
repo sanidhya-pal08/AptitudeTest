@@ -36,16 +36,21 @@
                 
                 @if (selectedCandidates.Any())
                 {
-                    <div class="flex flex-wrap gap-2">
+                    <div class="flex flex-wrap gap-2.5">
                         @foreach (var id in selectedCandidates)
                         {
                             var c = candidates.FirstOrDefault(x => x.UserId == id);
                             if (c != null)
                             {
-                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-sm">
-                                    <i class="ph-fill ph-check-circle text-emerald-600 mr-1.5"></i>
-                                    @c.Email
-                                    <button @onclick="() => ToggleCandidate(id)" class="ml-2 text-emerald-600 hover:text-emerald-900"><i class="ph ph-x"></i></button>
+                                <span class="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-800 border border-slate-200 shadow-2xs hover:border-slate-300 transition-colors">
+                                    <i class="ph-fill ph-check-circle text-emerald-600 mr-2 text-sm"></i>
+                                    <span class="font-bold">@(string.IsNullOrEmpty(c.DisplayName) ? c.Email : c.DisplayName)</span>
+                                    <span class="ml-2 px-2 py-0.5 rounded-md text-[10px] font-bold border @GetLevelBadgeClass(c.Level)">
+                                        Level: @c.Level
+                                    </span>
+                                    <button type="button" @onclick="() => ToggleCandidate(id)" class="ml-2.5 text-slate-400 hover:text-rose-600 transition-colors" title="Remove candidate">
+                                        <i class="ph ph-x text-sm"></i>
+                                    </button>
                                 </span>
                             }
                         }
@@ -207,15 +212,16 @@
 @if (showCandidateModal)
 {
     <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden animate-fade-in">
+            <!-- Modal Header -->
             <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                 <div class="flex items-center space-x-3">
-                    <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                        <i class="ph ph-users text-lg"></i>
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                        <i class="ph ph-users text-xl"></i>
                     </div>
                     <div>
                         <h3 class="text-lg font-bold text-slate-800">Select Target Candidates</h3>
-                        <p class="text-xs text-slate-500">Pick candidates who should receive this test</p>
+                        <p class="text-xs text-slate-500">Pick candidates who should receive this assessment</p>
                     </div>
                     @if (selectedCandidates.Any())
                     {
@@ -224,43 +230,102 @@
                         </span>
                     }
                 </div>
-                <button @onclick="() => showCandidateModal = false" class="text-slate-400 hover:text-slate-600"><i class="ph ph-x text-xl"></i></button>
+                <button type="button" @onclick="() => showCandidateModal = false" class="text-slate-400 hover:text-slate-600 transition-colors">
+                    <i class="ph ph-x text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Search & Quick Selection Toolbar -->
+            <div class="px-6 py-3 border-b border-slate-100 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="relative flex-1">
+                    <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input type="text"
+                           @bind="candidateSearchQuery"
+                           @bind:event="oninput"
+                           placeholder="Filter candidates by name, email, or level..."
+                           class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand focus:bg-white transition-all" />
+                </div>
+                <div class="flex items-center space-x-2 text-xs">
+                    <button type="button" @onclick="SelectAllVisibleCandidates" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold transition-colors">
+                        Select All
+                    </button>
+                    <button type="button" @onclick="DeselectAllCandidates" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold transition-colors">
+                        Clear
+                    </button>
+                </div>
             </div>
             
-            <div class="p-6 overflow-y-auto flex-1 bg-white">
-                @foreach (var tenantGroup in candidates.GroupBy(c => c.TenantId))
+            <!-- Candidates List by Tenant -->
+            <div class="p-6 overflow-y-auto flex-1 bg-slate-50/30">
+                @if (!filteredModalCandidates.Any())
                 {
-                    <div class="mb-6 last:mb-0">
-                        <h4 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3 pb-2 border-b border-slate-100">@tenantGroup.Key</h4>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            @foreach (var candidate in tenantGroup)
-                            {
-                                bool isSelected = selectedCandidates.Contains(candidate.UserId);
-                                <div @onclick="() => ToggleCandidate(candidate.UserId)" 
-                                     class="p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 @(isSelected ? "border-emerald-500 bg-emerald-50/50 shadow-sm" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50")">
-                                    <div class="flex justify-between items-start">
-                                        <div>
-                                            <p class="text-sm font-semibold @(isSelected ? "text-emerald-900" : "text-slate-800")">@candidate.Email</p>
-                                            <p class="text-xs @(isSelected ? "text-emerald-600 font-medium" : "text-slate-500") mt-1">Level: @candidate.Level</p>
-                                        </div>
-                                        @if (isSelected)
-                                        {
-                                            <i class="ph-fill ph-check-circle text-emerald-600 text-xl"></i>
-                                        }
-                                        else
-                                        {
-                                            <i class="ph ph-circle text-slate-300 text-xl"></i>
-                                        }
-                                    </div>
-                                </div>
-                            }
-                        </div>
+                    <div class="text-center py-12 text-slate-400">
+                        <i class="ph ph-user-circle text-4xl block mb-2 text-slate-300"></i>
+                        <p class="text-sm font-semibold text-slate-600">No candidates found</p>
+                        <p class="text-xs text-slate-400 mt-1">Try modifying your search filter.</p>
                     </div>
+                }
+                else
+                {
+                    @foreach (var tenantGroup in filteredModalCandidates.GroupBy(c => c.TenantId))
+                    {
+                        <div class="mb-6 last:mb-0">
+                            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 pb-2 border-b border-slate-200 flex items-center justify-between">
+                                <span>@tenantGroup.Key</span>
+                                <span class="text-[11px] font-medium text-slate-400">@tenantGroup.Count() candidate(s)</span>
+                            </h4>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                @foreach (var candidate in tenantGroup)
+                                {
+                                    bool isSelected = selectedCandidates.Contains(candidate.UserId);
+                                    <div @onclick="() => ToggleCandidate(candidate.UserId)" 
+                                         class="p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 select-none flex items-center justify-between gap-3 @(isSelected ? "border-emerald-500 bg-emerald-50/40 shadow-sm ring-1 ring-emerald-500/20" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50 shadow-2xs")">
+                                        <div class="flex items-center space-x-3 min-w-0">
+                                            <!-- Candidate Initials Avatar -->
+                                            <div class="w-10 h-10 rounded-xl @(isSelected ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700") font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-2xs">
+                                                @(string.IsNullOrEmpty(candidate.DisplayName) ? candidate.Email.Substring(0, 1).ToUpper() : candidate.DisplayName.Substring(0, 1).ToUpper())
+                                            </div>
+                                            
+                                            <!-- Candidate Info & Level Badge -->
+                                            <div class="min-w-0 flex-1">
+                                                <p class="text-sm font-bold truncate @(isSelected ? "text-emerald-950" : "text-slate-800")" title="@(string.IsNullOrEmpty(candidate.DisplayName) ? candidate.Email : candidate.DisplayName)">
+                                                    @(string.IsNullOrEmpty(candidate.DisplayName) ? candidate.Email : candidate.DisplayName)
+                                                </p>
+                                                <p class="text-xs text-slate-400 truncate" title="@candidate.Email">@candidate.Email</p>
+                                                
+                                                <!-- Level Badge prominently displayed on candidate card -->
+                                                <div class="mt-2 flex items-center space-x-1.5">
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border @GetLevelBadgeClass(candidate.Level)">
+                                                        <i class="ph ph-shield-check mr-1 text-xs"></i>
+                                                        Level: @candidate.Level
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Selection Check Indicator -->
+                                        <div class="flex-shrink-0">
+                                            @if (isSelected)
+                                            {
+                                                <div class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-2xs">
+                                                    <i class="ph ph-check text-sm font-bold"></i>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="w-6 h-6 rounded-full border-2 border-slate-300 bg-white"></div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
                 }
             </div>
             
             <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-                <button @onclick="() => showCandidateModal = false" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm">Done</button>
+                <button type="button" @onclick="() => showCandidateModal = false" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm">Done</button>
             </div>
         </div>
     </div>
@@ -269,8 +334,39 @@
 @code {
     private bool isLoading = true;
     private bool showCandidateModal = false;
+    private string candidateSearchQuery = "";
     private List<CandidateSummaryDto> candidates = new();
     private List<Guid> selectedCandidates = new();
+
+    private List<CandidateSummaryDto> filteredModalCandidates => candidates
+        .Where(c => string.IsNullOrWhiteSpace(candidateSearchQuery) ||
+                    (!string.IsNullOrEmpty(c.DisplayName) && c.DisplayName.Contains(candidateSearchQuery, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(c.Email) && c.Email.Contains(candidateSearchQuery, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(c.Level) && c.Level.Contains(candidateSearchQuery, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    private void SelectAllVisibleCandidates()
+    {
+        foreach (var c in filteredModalCandidates)
+        {
+            if (!selectedCandidates.Contains(c.UserId))
+            {
+                selectedCandidates.Add(c.UserId);
+            }
+        }
+    }
+
+    private void DeselectAllCandidates()
+    {
+        selectedCandidates.Clear();
+    }
+
+    private string GetLevelBadgeClass(string level) => level switch
+    {
+        "Expert" => "bg-purple-100 text-purple-800 border-purple-200",
+        "Intermediate" => "bg-blue-100 text-blue-800 border-blue-200",
+        _ => "bg-emerald-100 text-emerald-800 border-emerald-200" // Beginner
+    };
     
     private CreateTestRequestDto request = new CreateTestRequestDto 
     { 
