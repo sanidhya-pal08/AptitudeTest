@@ -24,9 +24,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowBlazorWasm",
         builder => builder
-            .WithOrigins("http://localhost:5170", "https://localhost:7042")
+            .SetIsOriginAllowed(_ => true) // Allows localhost dev, IIS port 80/5000/5170, and custom domains
             .AllowAnyMethod()
-            .AllowAnyHeader());
+            .AllowAnyHeader()
+            .AllowCredentials());
 });
 builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AptitudeTest.API.Controllers.MappingProfile>());
 // Register Application Services
@@ -68,7 +69,11 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
+// Only redirect to HTTPS if explicitly configured in appsettings
+if (app.Configuration.GetValue<bool>("EnableHttpsRedirection", false))
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseCors("AllowBlazorWasm");
 
