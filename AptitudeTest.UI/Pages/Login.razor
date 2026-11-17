@@ -54,7 +54,7 @@
                             </div>
                             <InputText type="@(showPassword ? "text" : "password")" class="w-full pl-10 pr-10 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors" placeholder="••••••••" @bind-Value="loginModel.Password" />
                             <button type="button" @onclick="TogglePasswordVisibility" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer">
-                                <i class="ph @(showPassword ? "ph-eye-slash" : "ph-eye") text-lg"></i>
+                                <i class="ph @(showPassword ? "ph-eye" : "ph-eye-slash") text-lg"></i>
                             </button>
                         </div>
                     </div>
