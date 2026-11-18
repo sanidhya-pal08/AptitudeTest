@@ -20,6 +20,7 @@ namespace AptitudeTest.Infrastructure.Data
         public DbSet<Question> Questions { get; set; }
         public DbSet<QuestionOption> QuestionOptions { get; set; }
         public DbSet<Test> Tests { get; set; }
+        public DbSet<TestConfiguration> TestConfigurations { get; set; }
         public DbSet<TestQuestion> TestQuestions { get; set; }
         public DbSet<QuestionStatByCategory> QuestionStatsByCategory { get; set; }
         public DbSet<AdminActivityLogEntry> AdminActivityLogs { get; set; }
@@ -106,6 +107,50 @@ namespace AptitudeTest.Infrastructure.Data
                 .WithMany(t => t.IntegrityEvents)
                 .HasForeignKey(e => e.TestId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .HasOne(tc => tc.Owner)
+                .WithMany()
+                .HasForeignKey(tc => tc.CandidateUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .HasOne(tc => tc.GeneratedTest)
+                .WithOne()
+                .HasForeignKey<TestConfiguration>(tc => tc.GeneratedTestId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.CreatedAt)
+                .HasDefaultValueSql("GETUTCDATE()");
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.TimeLimitMinutes)
+                .HasDefaultValue(45);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.ShuffleQuestions)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.ShuffleOptions)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.DetectTabSwitch)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.BlockCopyPaste)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.RequireFullscreen)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<TestConfiguration>()
+                .Property(tc => tc.MaxWarnings)
+                .HasDefaultValue(3);
 
             modelBuilder.Entity<Question>()
                 .Property(q => q.LockOptionOrder)

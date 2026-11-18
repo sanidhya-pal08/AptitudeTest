@@ -13,6 +13,19 @@
         </div>
     </div>
 
+    @if (!string.IsNullOrEmpty(startError))
+    {
+        <div class="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700 flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <i class="ph ph-warning-circle text-lg"></i>
+                <span>@startError</span>
+            </div>
+            <button type="button" @onclick="() => startError = null" class="text-rose-500 hover:text-rose-700">
+                <i class="ph ph-x"></i>
+            </button>
+        </div>
+    }
+
     @if (isLoading)
     {
         <div class="flex justify-center p-12">
@@ -57,9 +70,24 @@
                     
                     <p class="text-slate-500 text-sm mb-6">Assigned specifically for your current candidate profile level.</p>
                     
-                    <button @onclick="() => StartTest(test.Id)" class="w-full bg-brand hover:bg-brand-dark text-white font-medium py-3 rounded-xl transition-colors flex justify-center items-center space-x-2">
-                        <span>Start Test</span>
-                        <i class="ph ph-arrow-right"></i>
+                    <button @onclick="() => StartTest(test)"
+                            disabled="@(startingId != null)"
+                            class="w-full bg-brand hover:bg-brand-dark disabled:opacity-60 disabled:cursor-not-allowed text-white font-medium py-3 rounded-xl transition-colors flex justify-center items-center space-x-2">
+                        @if (startingId == test.Id)
+                        {
+                            <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                            <span>Preparing Test...</span>
+                        }
+                        else if (!test.IsConfiguration && test.Status == "InProgress")
+                        {
+                            <span>Resume Test</span>
+                            <i class="ph ph-play-circle"></i>
+                        }
+                        else
+                        {
+                            <span>Start Test</span>
+                            <i class="ph ph-arrow-right"></i>
+                        }
                     </button>
                 </div>
             }
@@ -70,6 +98,8 @@
 @code {
     private List<TestResponseDto>? tests;
     private bool isLoading = true;
+    private Guid? startingId = null;
+    private string? startError = null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -87,8 +117,41 @@
         }
     }
 
-    private void StartTest(Guid testId)
+    private async Task StartTest(TestResponseDto test)
     {
-        NavigationManager.NavigateTo($"/test/{testId}");
+        if (startingId != null) return;
+        startError = null;
+
+        if (!test.IsConfiguration)
+        {
+            NavigationManager.NavigateTo($"/test/{test.Id}");
+            return;
+        }
+
+        startingId = test.Id;
+        try
+        {
+            var response = await Http.PostAsync($"api/Test/start-from-config/{test.Id}", null);
+            if (response.IsSuccessStatusCode)
+            {
+                var payload = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+                if (payload.TryGetProperty("testId", out var idProp) && idProp.TryGetGuid(out var generatedTestId))
+                {
+                    NavigationManager.NavigateTo($"/test/{generatedTestId}");
+                    return;
+                }
+            }
+
+            var errBody = await response.Content.ReadAsStringAsync();
+            startError = $"Unable to start assessment: {errBody}";
+        }
+        catch (Exception ex)
+        {
+            startError = $"Unable to start assessment: {ex.Message}";
+        }
+        finally
+        {
+            startingId = null;
+        }
     }
 }

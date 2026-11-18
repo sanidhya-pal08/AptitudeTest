@@ -8,6 +8,7 @@ namespace AptitudeTest.Shared.Interfaces
     public interface ITestService
     {
         Task<string> CreateAndAssignTestAsync(CreateTestRequestDto request, Guid adminUserId);
+        Task<Guid> StartTestFromConfigurationAsync(Guid configId, Guid candidateUserId);
         Task<TestResponseDto> GetTestForCandidateAsync(Guid testId, Guid candidateUserId);
         Task<List<TestResponseDto>> GetAssignedTestsAsync(Guid candidateUserId);
         Task<TestResultDto> SubmitTestAsync(Guid testId, Guid candidateUserId, SubmitTestRequestDto request);

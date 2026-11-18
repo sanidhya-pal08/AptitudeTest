@@ -28,10 +28,16 @@ namespace AptitudeTest.Infrastructure.Services
                 .ThenByDescending(t => t.Id)
                 .ToListAsync();
 
-            // 2. Active / Pending test check
+            // 2. Active / Pending test check (either an InProgress test or an unstarted TestConfiguration)
             var activeTest = await _context.Tests
-                .OrderByDescending(t => t.Id)
+                .OrderByDescending(t => t.StartedAt ?? t.CreatedAt)
                 .FirstOrDefaultAsync(t => t.UserId == candidateUserId && t.Status != AptitudeTest.Shared.Enums.TestStatus.Completed);
+
+            var pendingConfig = activeTest == null
+                ? await _context.TestConfigurations
+                    .OrderByDescending(tc => tc.CreatedAt)
+                    .FirstOrDefaultAsync(tc => tc.CandidateUserId == candidateUserId && tc.GeneratedTestId == null)
+                : null;
 
             // 3. Actual total questions solved
             int totalQuestionsSolved = allCompletedTests.Sum(t => t.NumberOfQuestions);
@@ -145,9 +151,53 @@ namespace AptitudeTest.Infrastructure.Services
             .OrderByDescending(t => t.Date)
             .ToList();
 
+            RecentTestDto? pendingDetails = null;
+            if (activeTest != null)
+            {
+                string tDisplay = "General Aptitude";
+                if (!string.IsNullOrWhiteSpace(activeTest.TopicsIncluded))
+                {
+                    try
+                    {
+                        var ts = JsonSerializer.Deserialize<List<string>>(activeTest.TopicsIncluded);
+                        if (ts != null && ts.Any()) tDisplay = string.Join(", ", ts);
+                    }
+                    catch { tDisplay = activeTest.TopicsIncluded.Trim('[', ']', '"'); }
+                }
+                pendingDetails = new RecentTestDto
+                {
+                    TestId = activeTest.Id,
+                    Topics = tDisplay,
+                    TotalQuestions = activeTest.NumberOfQuestions,
+                    TimeLimitMinutes = activeTest.TimeLimitMinutes
+                };
+            }
+            else if (pendingConfig != null)
+            {
+                string tDisplay = "General Aptitude";
+                if (!string.IsNullOrWhiteSpace(pendingConfig.TopicsJson))
+                {
+                    try
+                    {
+                        var ts = JsonSerializer.Deserialize<List<string>>(pendingConfig.TopicsJson);
+                        if (ts != null && ts.Any()) tDisplay = string.Join(", ", ts);
+                    }
+                    catch { tDisplay = pendingConfig.TopicsJson.Trim('[', ']', '"'); }
+                }
+                pendingDetails = new RecentTestDto
+                {
+                    TestId = pendingConfig.Id,
+                    Topics = tDisplay,
+                    TotalQuestions = pendingConfig.TotalQuestions,
+                    TimeLimitMinutes = pendingConfig.TimeLimitMinutes
+                };
+            }
+
             return new DashboardResponseDto
             {
                 ActiveTestId = activeTest?.Id,
+                PendingConfigId = pendingConfig?.Id,
+                PendingTestDetails = pendingDetails,
                 TotalQuestionsSolved = totalQuestionsSolved,
                 EasyPercentage = easyPercentage,
                 MediumPercentage = mediumPercentage,

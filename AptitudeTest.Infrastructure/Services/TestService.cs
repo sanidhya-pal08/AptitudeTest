@@ -50,24 +50,21 @@ namespace AptitudeTest.Infrastructure.Services
             var tenantId = _tenantService.GetTenantId();
             if (string.IsNullOrEmpty(tenantId)) throw new InvalidOperationException("TenantId cannot be null.");
 
-            var allAvailableQuestions = await _context.Questions
+            // Availability sanity check so admin cannot save an impossible configuration
+            var availableCount = await _context.Questions
                 .IgnoreQueryFilters()
-                .Where(q => q.Status && request.Topics.Contains(q.SubTopic))
-                .ToListAsync();
+                .CountAsync(q => q.Status && request.Topics.Contains(q.SubTopic));
 
-            var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
-            var mediumAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
-            var hardAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
-
-            var actualEasyCount = Math.Min(request.EasyCount, easyAvailable.Count);
-            var actualMediumCount = Math.Min(request.MediumCount, mediumAvailable.Count);
-            var actualHardCount = Math.Min(request.HardCount, hardAvailable.Count);
-
-            if (actualEasyCount == 0 && actualMediumCount == 0 && actualHardCount == 0)
+            if (availableCount == 0)
                 throw new InvalidOperationException("There are zero questions available in the database for the selected topics!");
 
-            var random = new Random();
+            var topicsJson = JsonSerializer.Serialize(request.Topics);
+            var maxWarnings = request.MaxWarnings < TestConfigurationConstants.MinMaxWarnings
+                ? TestConfigurationConstants.DefaultMaxWarnings
+                : request.MaxWarnings;
 
+            // Lazy workflow: store ONLY the lightweight TestConfiguration per candidate.
+            // Actual Test and TestQuestions are generated on-demand when the candidate starts the test.
             foreach (var candidateId in request.CandidateUserIds)
             {
                 var candidate = await _context.CandidateProfiles
@@ -75,13 +72,93 @@ namespace AptitudeTest.Infrastructure.Services
                     .FirstOrDefaultAsync(c => c.UserId == candidateId);
                 if (candidate == null) throw new ArgumentException("Candidate not found.");
 
+                var config = new TestConfiguration
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = candidate.TenantId,
+                    CandidateUserId = candidateId,
+                    CreatedByAdminUserId = adminUserId,
+                    CreatedAt = DateTime.UtcNow,
+                    TotalQuestions = request.TotalQuestions,
+                    EasyCount = request.EasyCount,
+                    MediumCount = request.MediumCount,
+                    HardCount = request.HardCount,
+                    TopicsJson = topicsJson,
+                    TimeLimitMinutes = timeLimit,
+                    NegativeMarkingEnabled = request.NegativeMarkingEnabled,
+                    ShuffleQuestions = request.ShuffleQuestions,
+                    ShuffleOptions = request.ShuffleOptions,
+                    EnableIntegrityChecks = request.EnableIntegrityChecks,
+                    DetectTabSwitch = request.DetectTabSwitch,
+                    BlockCopyPaste = request.BlockCopyPaste,
+                    RequireFullscreen = request.RequireFullscreen,
+                    MaxWarnings = maxWarnings,
+                    GeneratedTestId = null
+                };
+
+                _context.TestConfigurations.Add(config);
+            }
+
+            await _context.SaveChangesAsync();
+            return $"Successfully configured tests for {request.CandidateUserIds.Count} candidate(s). Tests will be generated when students start.";
+        }
+
+        public async Task<Guid> StartTestFromConfigurationAsync(Guid configId, Guid candidateUserId)
+        {
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+
+                var config = await _context.TestConfigurations
+                    .Include(tc => tc.Owner)
+                    .FirstOrDefaultAsync(tc => tc.Id == configId && tc.CandidateUserId == candidateUserId);
+
+                if (config == null)
+                    throw new ArgumentException("Test configuration not found or not assigned to this candidate.");
+
+                // Strict 1:1 guard: if already started, return the existing test without generating a duplicate
+                if (config.GeneratedTestId.HasValue)
+                {
+                    await transaction.CommitAsync();
+                    return config.GeneratedTestId.Value;
+                }
+
+                var topics = new List<string>();
+                if (!string.IsNullOrWhiteSpace(config.TopicsJson))
+                {
+                    try
+                    {
+                        topics = JsonSerializer.Deserialize<List<string>>(config.TopicsJson) ?? new List<string>();
+                    }
+                    catch { }
+                }
+
+                var allAvailableQuestions = await _context.Questions
+                    .IgnoreQueryFilters()
+                    .Include(q => q.Options)
+                    .Where(q => q.Status && topics.Contains(q.SubTopic))
+                    .ToListAsync();
+
+                var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
+                var mediumAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
+                var hardAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
+
+                var actualEasyCount = Math.Min(config.EasyCount, easyAvailable.Count);
+                var actualMediumCount = Math.Min(config.MediumCount, mediumAvailable.Count);
+                var actualHardCount = Math.Min(config.HardCount, hardAvailable.Count);
+
+                if (actualEasyCount == 0 && actualMediumCount == 0 && actualHardCount == 0)
+                    throw new InvalidOperationException("There are zero active questions available in the database for the configured topics.");
+
                 var seenQuestionIds = await _context.TestQuestions
                     .IgnoreQueryFilters()
-                    .Where(tq => tq.Test.UserId == candidateId)
+                    .Where(tq => tq.Test.UserId == candidateUserId)
                     .Select(tq => tq.QuestionId)
                     .ToListAsync();
 
                 var seenSet = new HashSet<Guid>(seenQuestionIds);
+                var rng = new Random();
 
                 List<Question> SelectQuestions(List<Question> pool, int count)
                 {
@@ -91,14 +168,14 @@ namespace AptitudeTest.Infrastructure.Services
 
                     while (selected.Count < count && unseen.Any())
                     {
-                        var idx = random.Next(unseen.Count);
+                        var idx = rng.Next(unseen.Count);
                         selected.Add(unseen[idx]);
                         unseen.RemoveAt(idx);
                     }
 
                     while (selected.Count < count && seen.Any())
                     {
-                        var idx = random.Next(seen.Count);
+                        var idx = rng.Next(seen.Count);
                         selected.Add(seen[idx]);
                         seen.RemoveAt(idx);
                     }
@@ -111,30 +188,51 @@ namespace AptitudeTest.Infrastructure.Services
                 selectedQuestions.AddRange(SelectQuestions(mediumAvailable, actualMediumCount));
                 selectedQuestions.AddRange(SelectQuestions(hardAvailable, actualHardCount));
 
+                var nowUtc = DateTime.UtcNow;
+
+                // Deterministic question order
+                List<Guid> qOrder = config.ShuffleQuestions
+                    ? selectedQuestions.Select(q => q.Id).OrderBy(_ => rng.Next()).ToList()
+                    : selectedQuestions.Select(q => q.Id).ToList();
+
+                // Deterministic option orders
+                var optionOrdersJson = BuildOptionOrdersJson(selectedQuestions, config.ShuffleOptions, rng);
+
+                var candidate = config.Owner ?? await _context.CandidateProfiles
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(c => c.UserId == candidateUserId);
+                if (candidate == null) throw new ArgumentException("Candidate profile not found.");
+
                 var newTest = new Test
                 {
                     Id = Guid.NewGuid(),
-                    TenantId = candidate.TenantId,
-                    UserId = candidateId,
+                    TenantId = config.TenantId,
+                    UserId = candidateUserId,
                     Owner = candidate,
-                    CreatedByAdminUserId = adminUserId,
+                    CreatedByAdminUserId = config.CreatedByAdminUserId,
+                    TestConfigurationId = config.Id,
+                    CreatedAt = nowUtc,
+                    StartedAt = nowUtc,
+                    DeadlineUtc = nowUtc.AddMinutes(config.TimeLimitMinutes),
                     NumberOfQuestions = selectedQuestions.Count,
-                    Status = TestStatus.Assigned,
-                    NegativeMarkingEnabled = request.NegativeMarkingEnabled,
-                    ShuffleQuestions = request.ShuffleQuestions,
-                    ShuffleOptions = request.ShuffleOptions,
-                    EnableIntegrityChecks = request.EnableIntegrityChecks,
-                    DetectTabSwitch = request.DetectTabSwitch,
-                    BlockCopyPaste = request.BlockCopyPaste,
-                    RequireFullscreen = request.RequireFullscreen,
-                    MaxWarnings = request.MaxWarnings < TestConfigurationConstants.MinMaxWarnings ? TestConfigurationConstants.DefaultMaxWarnings : request.MaxWarnings,
+                    Status = TestStatus.InProgress,
+                    NegativeMarkingEnabled = config.NegativeMarkingEnabled,
+                    ShuffleQuestions = config.ShuffleQuestions,
+                    ShuffleOptions = config.ShuffleOptions,
+                    EnableIntegrityChecks = config.EnableIntegrityChecks,
+                    DetectTabSwitch = config.DetectTabSwitch,
+                    BlockCopyPaste = config.BlockCopyPaste,
+                    RequireFullscreen = config.RequireFullscreen,
+                    MaxWarnings = config.MaxWarnings,
                     WarningCount = 0,
                     IntegrityDisqualified = false,
                     SubmissionReason = "Manual",
-                    TimeLimitMinutes = timeLimit,
-                    TopicsIncluded = JsonSerializer.Serialize(request.Topics),
+                    TimeLimitMinutes = config.TimeLimitMinutes,
+                    TopicsIncluded = config.TopicsJson,
                     QuestionsPerTopic = "auto",
-                    DifficultyDistribution = $"E:{actualEasyCount},M:{actualMediumCount},H:{actualHardCount}"
+                    DifficultyDistribution = $"E:{actualEasyCount},M:{actualMediumCount},H:{actualHardCount}",
+                    QuestionOrderJson = JsonSerializer.Serialize(qOrder),
+                    OptionOrdersJson = optionOrdersJson
                 };
 
                 _context.Tests.Add(newTest);
@@ -145,16 +243,64 @@ namespace AptitudeTest.Infrastructure.Services
                     _context.TestQuestions.Add(new TestQuestion
                     {
                         Id = Guid.NewGuid(),
-                        TenantId = candidate.TenantId,
+                        TenantId = config.TenantId,
                         TestId = newTest.Id,
                         QuestionId = q.Id,
                         DisplayOrder = displayOrder++
                     });
                 }
+
+                // Mark configuration permanently linked to this generated test (strict 1:1)
+                config.GeneratedTestId = newTest.Id;
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return newTest.Id;
+            });
+        }
+
+        private static string BuildOptionOrdersJson(List<Question> questions, bool shuffleOptions, Random rng)
+        {
+            var optionOrders = new Dictionary<Guid, List<Guid>>();
+            foreach (var q in questions)
+            {
+                var opts = q.Options.OrderBy(o => o.DisplayOrder).ToList();
+
+                if (!shuffleOptions || q.LockOptionOrder)
+                {
+                    optionOrders[q.Id] = opts.Select(o => o.Id).ToList();
+                    continue;
+                }
+
+                // True/False or Yes/No bypass: keep True/Yes first, False/No second
+                if (opts.Count == 2)
+                {
+                    var texts = opts.Select(o => o.OptionText.Trim().ToLowerInvariant()).ToList();
+                    if ((texts.Contains("true") && texts.Contains("false")) ||
+                        (texts.Contains("yes") && texts.Contains("no")))
+                    {
+                        var orderedBypass = opts.OrderByDescending(o =>
+                            o.OptionText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                            o.OptionText.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase)).Select(o => o.Id).ToList();
+                        optionOrders[q.Id] = orderedBypass;
+                        continue;
+                    }
+                }
+
+                // Anchoring logic for "All of the above", "None of the above", etc.
+                bool IsAnchored(string text) =>
+                    text.Trim().StartsWith("All of the above", StringComparison.OrdinalIgnoreCase) ||
+                    text.Trim().StartsWith("None of the above", StringComparison.OrdinalIgnoreCase) ||
+                    text.Trim().StartsWith("All of these", StringComparison.OrdinalIgnoreCase) ||
+                    text.Trim().StartsWith("None of these", StringComparison.OrdinalIgnoreCase);
+
+                var normalOpts = opts.Where(o => !IsAnchored(o.OptionText)).OrderBy(_ => rng.Next()).ToList();
+                var anchoredOpts = opts.Where(o => IsAnchored(o.OptionText)).OrderBy(o => o.DisplayOrder).ToList();
+                optionOrders[q.Id] = normalOpts.Concat(anchoredOpts).Select(o => o.Id).ToList();
             }
 
-            await _context.SaveChangesAsync();
-            return $"Successfully created tests for {request.CandidateUserIds.Count} candidate(s).";
+            return JsonSerializer.Serialize(optionOrders);
         }
 
         public async Task<TestResponseDto> GetTestForCandidateAsync(Guid testId, Guid candidateUserId)
@@ -379,7 +525,7 @@ namespace AptitudeTest.Infrastructure.Services
                 .Include(t => t.AssignedQuestions)
                     .ThenInclude(tq => tq.Question)
                 .Where(t => t.UserId == candidateUserId && t.Status != TestStatus.Completed)
-                .OrderByDescending(t => t.Id)
+                .OrderByDescending(t => t.StartedAt ?? t.CreatedAt)
                 .ToListAsync();
 
             var activeTests = new List<Test>();
@@ -392,18 +538,41 @@ namespace AptitudeTest.Infrastructure.Services
                 activeTests.Add(t);
             }
 
-            return activeTests.Select(t => new TestResponseDto
+            var results = activeTests.Select(t => new TestResponseDto
             {
                 Id = t.Id,
                 UserId = t.UserId,
+                IsConfiguration = false,
                 NumberOfQuestions = t.NumberOfQuestions,
                 Status = t.Status.ToString(),
                 NegativeMarkingEnabled = t.NegativeMarkingEnabled,
                 TimeLimitMinutes = t.TimeLimitMinutes,
                 StartedAt = t.StartedAt,
                 DeadlineUtc = t.DeadlineUtc,
+                EnableIntegrityChecks = t.EnableIntegrityChecks,
                 Topics = t.TopicsIncluded
             }).ToList();
+
+            // Also include unstarted TestConfigurations (lazy tests not yet generated)
+            var pendingConfigs = await _context.TestConfigurations
+                .Where(tc => tc.CandidateUserId == candidateUserId && tc.GeneratedTestId == null)
+                .OrderByDescending(tc => tc.CreatedAt)
+                .ToListAsync();
+
+            results.AddRange(pendingConfigs.Select(tc => new TestResponseDto
+            {
+                Id = tc.Id,
+                UserId = tc.CandidateUserId,
+                IsConfiguration = true,
+                NumberOfQuestions = tc.TotalQuestions,
+                Status = "Assigned",
+                NegativeMarkingEnabled = tc.NegativeMarkingEnabled,
+                TimeLimitMinutes = tc.TimeLimitMinutes,
+                EnableIntegrityChecks = tc.EnableIntegrityChecks,
+                Topics = tc.TopicsJson
+            }));
+
+            return results;
         }
 
         public async Task SaveProgressAnswerAsync(Guid testId, Guid candidateUserId, SaveAnswerRequestDto request)

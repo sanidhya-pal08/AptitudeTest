@@ -263,7 +263,7 @@ namespace AptitudeTest.Infrastructure.Services
                 result.OverallAverageScore = Math.Round(attendedList.Where(t => t.PercentageScore.HasValue).Average(t => t.PercentageScore!.Value), 1);
             }
 
-            // 3. Top 100 Candidates Ranking
+            // 3. Top Candidates Ranking by Points
             var topProfiles = await _context.CandidateProfiles
                 .IgnoreQueryFilters()
                 .Include(p => p.User)
@@ -272,6 +272,20 @@ namespace AptitudeTest.Infrastructure.Services
                 .ThenByDescending(p => p.Accuracy)
                 .Take(100)
                 .ToListAsync();
+
+            // Include unstarted TestConfigurations (lazy configs not yet generated into Tests)
+            var unstartedConfigs = await _context.TestConfigurations
+                .IgnoreQueryFilters()
+                .Where(tc => tc.GeneratedTestId == null)
+                .ToListAsync();
+
+            var configsByCandidate = unstartedConfigs
+                .GroupBy(tc => tc.CandidateUserId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            result.TotalCandidates = topProfiles.Count;
+            result.ActiveCandidates = topProfiles.Count(p => p.Tests.Any(t => t.Status == TestStatus.Completed || t.PercentageScore.HasValue));
+            result.TotalPointsAwarded = topProfiles.Sum(p => p.Points);
 
             int currentRank = 1;
             result.TopCandidates = topProfiles.Select(p =>
@@ -284,6 +298,65 @@ namespace AptitudeTest.Infrastructure.Services
                     ? Math.Round(completed.Where(t => t.PercentageScore.HasValue).Average(t => t.PercentageScore!.Value), 1)
                     : (decimal?)null;
 
+                var candidateTests = p.Tests
+                    .Select(t =>
+                    {
+                        bool isAttempted = t.Status == TestStatus.Completed || t.IntegrityDisqualified || t.PercentageScore.HasValue;
+                        string status = isAttempted 
+                            ? (t.IntegrityDisqualified ? "Disqualified" : "Attempted")
+                            : (t.Status == TestStatus.InProgress ? "In Progress" : "Unattempted");
+
+                        return new CandidateTestRecordDto
+                        {
+                            TestId = t.Id,
+                            Title = ParseTopicsTitle(t.TopicsIncluded),
+                            Topics = ParseTopicsList(t.TopicsIncluded),
+                            Status = status,
+                            IsAttempted = isAttempted,
+                            OverallScore = t.OverallScore,
+                            PercentageScore = t.PercentageScore.HasValue ? Math.Round(t.PercentageScore.Value, 1) : null,
+                            NumberOfQuestions = t.NumberOfQuestions,
+                            TimeLimitMinutes = t.TimeLimitMinutes,
+                            ElapsedTime = t.ElapsedTime,
+                            StartedAt = t.StartedAt,
+                            CompletedAt = t.CompletedAt,
+                            CreatedAt = t.CreatedAt != default ? t.CreatedAt : (t.StartedAt ?? DateTime.UtcNow),
+                            NegativeMarkingEnabled = t.NegativeMarkingEnabled,
+                            WarningCount = t.WarningCount,
+                            IntegrityDisqualified = t.IntegrityDisqualified,
+                            SubmissionReason = t.SubmissionReason ?? "Manual"
+                        };
+                    })
+                    .ToList();
+
+                if (configsByCandidate.TryGetValue(p.UserId, out var pendingConfigs))
+                {
+                    candidateTests.AddRange(pendingConfigs.Select(tc => new CandidateTestRecordDto
+                    {
+                        TestId = tc.Id,
+                        Title = ParseTopicsTitle(tc.TopicsJson),
+                        Topics = ParseTopicsList(tc.TopicsJson),
+                        Status = "Unattempted",
+                        IsAttempted = false,
+                        OverallScore = null,
+                        PercentageScore = null,
+                        NumberOfQuestions = tc.TotalQuestions,
+                        TimeLimitMinutes = tc.TimeLimitMinutes,
+                        ElapsedTime = null,
+                        StartedAt = null,
+                        CompletedAt = null,
+                        CreatedAt = tc.CreatedAt != default ? tc.CreatedAt : DateTime.UtcNow,
+                        NegativeMarkingEnabled = tc.NegativeMarkingEnabled,
+                        WarningCount = 0,
+                        IntegrityDisqualified = false,
+                        SubmissionReason = "Manual"
+                    }));
+                }
+
+                candidateTests = candidateTests
+                    .OrderByDescending(t => t.CompletedAt ?? t.StartedAt ?? t.CreatedAt)
+                    .ToList();
+
                 return new AdminCandidateRankingDto
                 {
                     Rank = currentRank++,
@@ -294,7 +367,9 @@ namespace AptitudeTest.Infrastructure.Services
                     Points = p.Points,
                     Accuracy = Math.Round(p.Accuracy, 1),
                     TestsCompleted = completed.Count,
-                    AverageScore = avg
+                    TestsAssigned = candidateTests.Count,
+                    AverageScore = avg,
+                    Tests = candidateTests
                 };
             }).ToList();
 

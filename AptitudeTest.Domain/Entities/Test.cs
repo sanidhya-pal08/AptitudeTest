@@ -39,6 +39,7 @@ namespace AptitudeTest.Domain.Entities
         public string SubmissionReason { get; set; } = "Manual"; // "Manual", "TimerExpiry", "IntegrityViolation"
 
         public Guid CreatedByAdminUserId { get; set; }
+        public Guid? TestConfigurationId { get; set; }
         public string TopicsIncluded { get; set; } = string.Empty; // JSON
         public string QuestionsPerTopic { get; set; } = string.Empty; // JSON
         public string DifficultyDistribution { get; set; } = string.Empty; // JSON

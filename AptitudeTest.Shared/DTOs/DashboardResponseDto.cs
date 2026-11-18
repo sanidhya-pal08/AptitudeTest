@@ -22,7 +22,9 @@ namespace AptitudeTest.Shared.DTOs
 
         // Pending Test
         public Guid? ActiveTestId { get; set; }
-        public bool HasPendingTest => ActiveTestId.HasValue;
+        public Guid? PendingConfigId { get; set; }
+        public RecentTestDto? PendingTestDetails { get; set; }
+        public bool HasPendingTest => ActiveTestId.HasValue || PendingConfigId.HasValue;
     }
 
     public class RecentTestDto

@@ -57,6 +57,28 @@ namespace AptitudeTest.API.Controllers
         }
 
         [Authorize]
+        [HttpPost("start-from-config/{configId:guid}")]
+        public async Task<IActionResult> StartTestFromConfig(Guid configId)
+        {
+            try
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
+
+                var testId = await _testService.StartTestFromConfigurationAsync(configId, Guid.Parse(userIdClaim));
+                return Ok(new { TestId = testId });
+            }
+            catch (ArgumentException ex)
+            {
+                return NotFound(new { Error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize]
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetTest(Guid id)
         {

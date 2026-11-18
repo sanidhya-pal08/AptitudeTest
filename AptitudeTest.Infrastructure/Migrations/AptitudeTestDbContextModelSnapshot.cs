@@ -309,6 +309,9 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("TestConfigurationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("TimeLimitMinutes")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -329,6 +332,98 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.HasIndex("OwnerUserId");
 
                     b.ToTable("Tests");
+                });
+
+            modelBuilder.Entity("AptitudeTest.Domain.Entities.TestConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("BlockCopyPaste")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<Guid>("CandidateUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<Guid>("CreatedByAdminUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("DetectTabSwitch")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("EasyCount")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EnableIntegrityChecks")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("GeneratedTestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("HardCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxWarnings")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(3);
+
+                    b.Property<int>("MediumCount")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("NegativeMarkingEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("RequireFullscreen")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("ShuffleOptions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("ShuffleQuestions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("TimeLimitMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(45);
+
+                    b.Property<string>("TopicsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("TotalQuestions")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CandidateUserId");
+
+                    b.HasIndex("GeneratedTestId")
+                        .IsUnique()
+                        .HasFilter("[GeneratedTestId] IS NOT NULL");
+
+                    b.ToTable("TestConfigurations");
                 });
 
             modelBuilder.Entity("AptitudeTest.Domain.Entities.TestIntegrityEvent", b =>
@@ -651,6 +746,24 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("AptitudeTest.Domain.Entities.TestConfiguration", b =>
+                {
+                    b.HasOne("AptitudeTest.Domain.Entities.CandidateProfile", "Owner")
+                        .WithMany()
+                        .HasForeignKey("CandidateUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AptitudeTest.Domain.Entities.Test", "GeneratedTest")
+                        .WithOne()
+                        .HasForeignKey("AptitudeTest.Domain.Entities.TestConfiguration", "GeneratedTestId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("GeneratedTest");
 
                     b.Navigation("Owner");
                 });

@@ -25,10 +25,10 @@
                     <span class="px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-brand-50 text-brand border border-brand-100">
                         Admin Hub
                     </span>
-                    <h1 class="text-2xl font-bold text-slate-900">Activity Dashboard</h1>
+                    <h1 class="text-2xl font-bold text-slate-900">Candidate Leaderboard & Rankings</h1>
                 </div>
                 <p class="text-slate-500 text-sm mt-1">
-                    Monitor candidate test attendance, score rankings, and pending assessment progress.
+                    Ranked strictly by points. Click any candidate card to view their complete assessment history with status and score breakdown.
                 </p>
             </div>
             <div class="flex items-center space-x-3">
@@ -42,82 +42,85 @@
         <!-- Top Metrics Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
             <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center space-x-4">
-                <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl flex-shrink-0">
-                    <i class="ph ph-check-circle"></i>
+                <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-2xl flex-shrink-0">
+                    <i class="ph ph-users"></i>
                 </div>
                 <div>
-                    <span class="text-xs font-medium text-slate-500">Attended Tests</span>
-                    <div class="text-2xl font-bold text-slate-800">@(adminData?.AttendedTests?.Count ?? 0)</div>
-                    <span class="text-[11px] text-emerald-600 font-semibold">@(adminData?.TotalAttendedCandidates ?? 0) Total Submissions</span>
+                    <span class="text-xs font-medium text-slate-500">Total Candidates</span>
+                    <div class="text-2xl font-bold text-slate-800">@(adminData?.TopCandidates?.Count ?? 0)</div>
+                    <span class="text-[11px] text-indigo-600 font-semibold">Registered on platform</span>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center space-x-4">
+                <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl flex-shrink-0">
+                    <i class="ph ph-user-check"></i>
+                </div>
+                <div>
+                    <span class="text-xs font-medium text-slate-500">Active Competitors</span>
+                    <div class="text-2xl font-bold text-slate-800">@(adminData?.TopCandidates?.Count(c => c.TestsCompleted > 0) ?? 0)</div>
+                    <span class="text-[11px] text-emerald-600 font-semibold">Attempted at least 1 test</span>
                 </div>
             </div>
 
             <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center space-x-4">
                 <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-2xl flex-shrink-0">
-                    <i class="ph ph-clock-countdown"></i>
+                    <i class="ph ph-crown"></i>
                 </div>
                 <div>
-                    <span class="text-xs font-medium text-slate-500">Unattended Tests</span>
-                    <div class="text-2xl font-bold text-slate-800">@(adminData?.UnattendedTests?.Count ?? 0)</div>
-                    <span class="text-[11px] text-amber-600 font-semibold">@(adminData?.TotalUnattendedCandidates ?? 0) Pending Completion</span>
+                    <span class="text-xs font-medium text-slate-500">Top Rank Champion</span>
+                    <div class="text-lg font-extrabold text-slate-800 truncate max-w-[160px]">
+                        @(adminData?.TopCandidates?.FirstOrDefault()?.DisplayName ?? "--")
+                    </div>
+                    <span class="text-[11px] text-amber-600 font-bold flex items-center">
+                        <i class="ph-fill ph-star mr-1"></i> @(adminData?.TopCandidates?.FirstOrDefault()?.Points.ToString("N0") ?? "0") Points
+                    </span>
                 </div>
             </div>
 
             <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center space-x-4">
-                <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-2xl flex-shrink-0">
-                    <i class="ph ph-chart-bar"></i>
+                <div class="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-2xl flex-shrink-0">
+                    <i class="ph ph-chart-line-up"></i>
                 </div>
                 <div>
-                    <span class="text-xs font-medium text-slate-500">Overall Average Score</span>
-                    <div class="text-2xl font-bold text-slate-800">@(adminData?.OverallAverageScore.ToString("F1") ?? "0.0")%</div>
-                    <span class="text-[11px] text-indigo-600 font-semibold">Across all completed tests</span>
-                </div>
-            </div>
-
-            <div @onclick='() => activeSection = "Rankings"' class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center space-x-4 cursor-pointer hover:border-indigo-200 transition-colors">
-                <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-2xl flex-shrink-0">
-                    <i class="ph ph-trophy"></i>
-                </div>
-                <div>
-                    <span class="text-xs font-medium text-slate-500">Top Candidates</span>
-                    <div class="text-2xl font-bold text-slate-800">@(adminData?.TopCandidates?.Count ?? 0)</div>
-                    <span class="text-[11px] text-indigo-600 font-semibold">Global Top 100 Leaderboard</span>
+                    <span class="text-xs font-medium text-slate-500">Platform Accuracy</span>
+                    <div class="text-2xl font-bold text-slate-800">
+                        @{
+                            var activeWithAcc = adminData?.TopCandidates?.Where(c => c.TestsCompleted > 0).ToList();
+                            var avgAcc = activeWithAcc != null && activeWithAcc.Any()
+                                ? activeWithAcc.Average(c => c.Accuracy)
+                                : 0m;
+                        }
+                        @avgAcc.ToString("F1")%
+                    </div>
+                    <span class="text-[11px] text-purple-600 font-semibold">Average accuracy score</span>
                 </div>
             </div>
         </div>
 
-        <!-- Section Navigation & Search -->
+        <!-- Filter, Level Selector & Search -->
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <!-- Tabs -->
-            <div class="flex items-center space-x-2 bg-slate-100 p-1.5 rounded-xl flex-wrap gap-y-1">
+            <!-- Level Filters -->
+            <div class="flex items-center space-x-1.5 bg-slate-100 p-1.5 rounded-xl flex-wrap">
                 <button type="button" 
-                        @onclick='() => activeSection = "Attended"'
-                        class="px-5 py-2 rounded-lg text-sm font-bold transition-all flex items-center space-x-2 @(activeSection == "Attended" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-600 hover:text-slate-900")">
-                    <i class="ph ph-checks text-lg"></i>
-                    <span>Attended Tests</span>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-bold @(activeSection == "Attended" ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700")">
-                        @(filteredAttendedTests.Count)
-                    </span>
+                        @onclick='() => SetLevelFilter("All")' 
+                        class="px-4 py-2 rounded-lg text-xs font-bold transition-all @(selectedLevelFilter == "All" ? "bg-white text-brand shadow-sm font-extrabold" : "text-slate-600 hover:text-slate-900")">
+                    All (@(adminData?.TopCandidates?.Count ?? 0))
                 </button>
-
                 <button type="button" 
-                        @onclick='() => activeSection = "Unattended"'
-                        class="px-5 py-2 rounded-lg text-sm font-bold transition-all flex items-center space-x-2 @(activeSection == "Unattended" ? "bg-white text-amber-700 shadow-sm" : "text-slate-600 hover:text-slate-900")">
-                    <i class="ph ph-clock-countdown text-lg"></i>
-                    <span>Unattended Tests</span>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-bold @(activeSection == "Unattended" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700")">
-                        @(filteredUnattendedTests.Count)
-                    </span>
+                        @onclick='() => SetLevelFilter("Expert")' 
+                        class="px-4 py-2 rounded-lg text-xs font-bold transition-all @(selectedLevelFilter == "Expert" ? "bg-white text-purple-700 shadow-sm font-extrabold" : "text-slate-600 hover:text-slate-900")">
+                    Expert (@(adminData?.TopCandidates?.Count(c => c.Level == "Expert") ?? 0))
                 </button>
-
                 <button type="button" 
-                        @onclick='() => activeSection = "Rankings"'
-                        class="px-5 py-2 rounded-lg text-sm font-bold transition-all flex items-center space-x-2 @(activeSection == "Rankings" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600 hover:text-slate-900")">
-                    <i class="ph ph-ranking text-lg"></i>
-                    <span>Rankings</span>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-bold @(activeSection == "Rankings" ? "bg-indigo-100 text-indigo-800" : "bg-slate-200 text-slate-700")">
-                        Top @(adminData?.TopCandidates?.Count ?? 0)
-                    </span>
+                        @onclick='() => SetLevelFilter("Intermediate")' 
+                        class="px-4 py-2 rounded-lg text-xs font-bold transition-all @(selectedLevelFilter == "Intermediate" ? "bg-white text-blue-700 shadow-sm font-extrabold" : "text-slate-600 hover:text-slate-900")">
+                    Intermediate (@(adminData?.TopCandidates?.Count(c => c.Level == "Intermediate") ?? 0))
+                </button>
+                <button type="button" 
+                        @onclick='() => SetLevelFilter("Beginner")' 
+                        class="px-4 py-2 rounded-lg text-xs font-bold transition-all @(selectedLevelFilter == "Beginner" ? "bg-white text-emerald-700 shadow-sm font-extrabold" : "text-slate-600 hover:text-slate-900")">
+                    Beginner (@(adminData?.TopCandidates?.Count(c => c.Level == "Beginner") ?? 0))
                 </button>
             </div>
 
@@ -125,765 +128,510 @@
             <div class="relative w-full md:w-80">
                 <i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-base"></i>
                 <input type="text" 
-                       @bind="testSearchQuery" 
+                       @bind="candidateSearchQuery" 
                        @bind:event="oninput" 
-                       placeholder="@(activeSection == "Rankings" ? "Filter candidates by name, email, level..." : "Filter by topic or candidate...")" 
+                       placeholder="Search candidate by name, email..." 
                        class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand focus:bg-white transition-all" />
             </div>
         </div>
 
-        @if (activeSection == "Attended")
+        <!-- Podium Highlight for Top 3 (Shown on Page 1 when not actively filtering) -->
+        @if (rankingsCurrentPage == 1 && string.IsNullOrWhiteSpace(candidateSearchQuery) && selectedLevelFilter == "All" && filteredRankings.Count >= 3)
         {
-            <!-- SECTION 1: ATTENDED TESTS -->
-            <div class="space-y-4">
-                @if (!filteredAttendedTests.Any())
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+                <!-- #2 Silver -->
+                @{
+                    var second = filteredRankings.ElementAtOrDefault(1);
+                }
+                @if (second != null)
                 {
-                    <div class="bg-white rounded-2xl p-12 border border-slate-200 text-center">
-                        <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-3xl mx-auto mb-4">
-                            <i class="ph ph-clipboard-text"></i>
+                    <div @onclick="() => OpenCandidateHistory(second)" 
+                         class="bg-gradient-to-b from-slate-50 via-white to-white rounded-3xl p-6 border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all cursor-pointer relative flex flex-col items-center text-center order-2 md:order-1 mt-0 md:mt-6 group">
+                        <div class="w-14 h-14 rounded-2xl bg-slate-200 text-slate-700 font-extrabold text-base flex items-center justify-center mb-3 shadow-inner ring-4 ring-slate-100 group-hover:scale-105 transition-transform">
+                            🥈 #2
                         </div>
-                        <h3 class="text-base font-bold text-slate-700">No Attended Tests Found</h3>
-                        <p class="text-sm text-slate-400 mt-1">Candidates have not yet completed tests matching this filter.</p>
+                        <h4 class="font-extrabold text-slate-900 text-base truncate max-w-[220px]">@second.DisplayName</h4>
+                        <p class="text-xs text-slate-400 truncate max-w-[240px] mb-2">@second.Email</p>
+                        <span class="px-3 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                            Level: @second.Level
+                        </span>
+                        
+                        <!-- Prominent Points -->
+                        <div class="mt-4 w-full bg-slate-50 rounded-2xl p-3 border border-slate-100 flex items-center justify-between">
+                            <div class="text-left">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Points</span>
+                                <span class="text-xl font-black text-slate-800 flex items-center">
+                                    <i class="ph-fill ph-star text-amber-500 mr-1 text-base"></i>@second.Points.ToString("N0")
+                                </span>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Accuracy</span>
+                                <span class="text-sm font-extrabold text-brand-dark block">@second.Accuracy.ToString("F1")%</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 text-xs font-semibold text-brand flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
+                            <span>View All Tests (@second.Tests.Count)</span>
+                            <i class="ph ph-arrow-right"></i>
+                        </div>
                     </div>
                 }
-                else
+
+                <!-- #1 Gold Champion -->
+                @{
+                    var first = filteredRankings.FirstOrDefault();
+                }
+                @if (first != null)
                 {
-                    @foreach (var test in pagedAttendedTests)
-                    {
-                        var isExpanded = expandedTestKeys.Contains(test.GroupKey);
-                        <div class="bg-white rounded-2xl border transition-all duration-200 overflow-hidden @(isExpanded ? "border-brand shadow-md ring-1 ring-brand/20" : "border-slate-200 hover:border-slate-300 shadow-sm")">
-                            
-                            <!-- Test Card Header (Clickable) -->
-                            <div @onclick="() => ToggleExpandTest(test.GroupKey)" 
-                                 class="p-5 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4 select-none hover:bg-slate-50/70 transition-colors">
-                                <div class="flex items-start space-x-4">
-                                    <div class="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center text-2xl flex-shrink-0 mt-0.5">
-                                        <i class="ph ph-trophy"></i>
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center space-x-2.5 flex-wrap gap-y-1">
-                                            <h3 class="text-base font-bold text-slate-900">@test.Title</h3>
-                                            @if (test.NegativeMarkingEnabled)
-                                            {
-                                                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-100">
-                                                    Negative Marking
-                                                </span>
-                                            }
-                                        </div>
-                                        <div class="flex items-center space-x-3 text-xs text-slate-500 mt-1.5 flex-wrap gap-y-1">
-                                            <span class="flex items-center space-x-1">
-                                                <i class="ph ph-question text-sm text-slate-400"></i>
-                                                <span>@test.NumberOfQuestions Questions</span>
-                                            </span>
-                                            <span>•</span>
-                                            <span class="flex items-center space-x-1">
-                                                <i class="ph ph-clock text-sm text-slate-400"></i>
-                                                <span>@test.TimeLimitMinutes Mins</span>
-                                            </span>
-                                            <span>•</span>
-                                            <span class="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                                                Avg Score: @(test.AverageScore.HasValue ? $"{test.AverageScore.Value:F1}%" : "N/A")
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="flex items-center space-x-3 self-end md:self-center">
-                                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center space-x-1.5">
-                                        <i class="ph-fill ph-check-circle text-sm"></i>
-                                        <span>@test.CandidateCount Attended</span>
-                                    </span>
-                                    <div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 transition-transform @(isExpanded ? "rotate-180 bg-brand text-white" : "")">
-                                        <i class="ph ph-caret-down text-base"></i>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- User Cards (Shown upon clicking Test Card, sorted by score) -->
-                            @if (isExpanded)
-                            {
-                                <div class="p-6 bg-slate-50/70 border-t border-slate-100 animate-fade-in">
-                                    <div class="flex items-center justify-between mb-4">
-                                        <div class="flex items-center space-x-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                            <i class="ph-fill ph-medal text-amber-500 text-base"></i>
-                                            <span>Candidates Ranked by Score (Highest to Lowest)</span>
-                                        </div>
-                                        <span class="text-xs text-slate-500 font-medium">@test.Candidates.Count Candidate(s)</span>
-                                    </div>
-
-                                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        @{
-                                            int rank = 1;
-                                        }
-                                        @foreach (var c in test.Candidates)
-                                        {
-                                            var currentRank = rank;
-                                            string rankBadge = currentRank switch
-                                            {
-                                                1 => "bg-amber-100 text-amber-900 border-amber-300 font-extrabold shadow-2xs",
-                                                2 => "bg-slate-200 text-slate-800 border-slate-300 font-bold",
-                                                3 => "bg-amber-50 text-amber-800 border-amber-200 font-bold",
-                                                _ => "bg-slate-100 text-slate-600 border-slate-200 font-semibold"
-                                            };
-                                            string medalIcon = currentRank switch
-                                            {
-                                                1 => "🥇",
-                                                2 => "🥈",
-                                                3 => "🥉",
-                                                _ => $"#{currentRank}"
-                                            };
-
-                                            <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-                                                <div>
-                                                    <!-- Top Row: Rank & Status -->
-                                                    <div class="flex items-center justify-between mb-3">
-                                                        <span class="px-2.5 py-0.5 rounded-full text-xs border flex items-center space-x-1 @rankBadge">
-                                                            <span>@medalIcon</span>
-                                                            @if (currentRank > 3)
-                                                            {
-                                                                <span class="ml-1">Rank @currentRank</span>
-                                                            }
-                                                        </span>
-                                                        <span class="px-2 py-0.5 rounded text-[11px] font-bold @(c.Status == "Completed" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")">
-                                                            @c.Status
-                                                        </span>
-                                                    </div>
-
-                                                    <!-- User Info -->
-                                                    <div class="flex items-center space-x-3 mb-4">
-                                                        <div class="w-10 h-10 rounded-full bg-brand/10 text-brand font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-2xs">
-                                                            @(string.IsNullOrEmpty(c.DisplayName) ? "U" : c.DisplayName.Substring(0, 1).ToUpper())
-                                                        </div>
-                                                        <div class="min-w-0 flex-1">
-                                                            <h4 class="text-sm font-bold text-slate-800 truncate" title="@c.DisplayName">@c.DisplayName</h4>
-                                                            <p class="text-xs text-slate-400 truncate" title="@c.Email">@c.Email</p>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Prominent Score Block -->
-                                                    <div class="bg-gradient-to-r from-slate-50 to-indigo-50/40 rounded-xl p-3 border border-slate-100 flex items-center justify-between mb-3">
-                                                        <div>
-                                                            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Score</span>
-                                                            <span class="text-xl font-extrabold text-brand-dark">
-                                                                @(c.PercentageScore.HasValue ? $"{c.PercentageScore.Value:F1}%" : "0%")
-                                                            </span>
-                                                        </div>
-                                                        <div class="text-right">
-                                                            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Raw Points</span>
-                                                            <span class="text-sm font-bold text-slate-700">
-                                                                @(c.OverallScore ?? 0) / @c.NumberOfQuestions
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Footer Details -->
-                                                <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600">
-                                                        Level: @c.Level
-                                                    </span>
-                                                    <button type="button" 
-                                                            @onclick="() => NavigateToReview(c.TestId)" 
-                                                            class="text-xs font-semibold text-brand hover:text-brand-dark flex items-center space-x-1 transition-colors">
-                                                        <span>Review Test</span>
-                                                        <i class="ph ph-arrow-right text-xs"></i>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            rank++;
-                                        }
-                                    </div>
-                                </div>
-                            }
+                    <div @onclick="() => OpenCandidateHistory(first)" 
+                         class="bg-gradient-to-b from-amber-500/10 via-amber-50/40 to-white rounded-3xl p-6 border-2 border-amber-300 shadow-lg hover:shadow-2xl hover:border-amber-400 transition-all cursor-pointer relative flex flex-col items-center text-center order-1 md:order-2 group">
+                        <div class="absolute -top-3.5 px-4 py-1 rounded-full bg-amber-400 text-amber-950 text-xs font-black tracking-wider uppercase shadow-sm flex items-center space-x-1.5">
+                            <i class="ph ph-crown-simple text-sm"></i>
+                            <span>Rank #1 Leader</span>
                         </div>
-                    }
-
-                    <!-- Attended Pagination Bar -->
-                    @if (filteredAttendedTests.Any())
-                    {
-                        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-xs mt-6">
-                            <div class="text-xs text-slate-500">
-                                Showing <span class="font-bold text-slate-700">@((attendedCurrentPage - 1) * attendedPageSize + 1)</span> to 
-                                <span class="font-bold text-slate-700">@(Math.Min(attendedCurrentPage * attendedPageSize, filteredAttendedTests.Count))</span> of 
-                                <span class="font-bold text-slate-700">@filteredAttendedTests.Count</span> attended tests
+                        <div class="w-16 h-16 rounded-2xl bg-amber-400 text-amber-950 font-black text-lg flex items-center justify-center mb-3 mt-2 shadow-md ring-4 ring-amber-100 group-hover:scale-105 transition-transform">
+                            🥇 #1
+                        </div>
+                        <h4 class="font-black text-slate-900 text-lg truncate max-w-[240px]">@first.DisplayName</h4>
+                        <p class="text-xs text-slate-500 truncate max-w-[250px] mb-2">@first.Email</p>
+                        <span class="px-3 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                            Level: @first.Level
+                        </span>
+                        
+                        <!-- Prominent Points -->
+                        <div class="mt-4 w-full bg-gradient-to-r from-amber-50 to-orange-50 rounded-2xl p-3 border border-amber-200 flex items-center justify-between">
+                            <div class="text-left">
+                                <span class="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Total Points</span>
+                                <span class="text-2xl font-black text-amber-900 flex items-center">
+                                    <i class="ph-fill ph-star text-amber-500 mr-1 text-xl"></i>@first.Points.ToString("N0")
+                                </span>
                             </div>
-                            <div class="flex items-center space-x-3">
-                                <!-- Direct Page Jump Input -->
-                                <div class="flex items-center space-x-1.5 text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-                                    <span class="font-medium text-slate-500">Page</span>
-                                    <input type="number"
-                                           min="1"
-                                           max="@attendedTotalPages"
-                                           value="@attendedCurrentPage"
-                                           @onchange="OnAttendedPageInputChange"
-                                           class="w-12 h-7 text-center font-bold text-slate-800 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand text-xs shadow-xs"
-                                           title="Enter page number" />
-                                    <span class="text-slate-400 font-medium">of @attendedTotalPages</span>
-                                </div>
-
-                                <!-- Navigation Buttons: First, Previous, Next, Last -->
-                                <div class="grid grid-cols-4 gap-1">
-                                    <button type="button"
-                                            @onclick="() => SetAttendedPage(1)"
-                                            disabled="@(attendedCurrentPage == 1)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to First Page">
-                                        <i class="ph ph-caret-double-left text-[11px]"></i>
-                                        <span class="hidden sm:inline">First</span>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetAttendedPage(attendedCurrentPage - 1)"
-                                            disabled="@(attendedCurrentPage == 1)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Previous Page">
-                                        <i class="ph ph-caret-left text-[11px]"></i>
-                                        <span class="hidden sm:inline">Previous</span>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetAttendedPage(attendedCurrentPage + 1)"
-                                            disabled="@(attendedCurrentPage == attendedTotalPages)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Next Page">
-                                        <span class="hidden sm:inline">Next</span>
-                                        <i class="ph ph-caret-right text-[11px]"></i>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetAttendedPage(attendedTotalPages)"
-                                            disabled="@(attendedCurrentPage == attendedTotalPages)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Last Page">
-                                        <span class="hidden sm:inline">Last</span>
-                                        <i class="ph ph-caret-double-right text-[11px]"></i>
-                                    </button>
-                                </div>
+                            <div class="text-right">
+                                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Accuracy</span>
+                                <span class="text-base font-black text-emerald-600 block">@first.Accuracy.ToString("F1")%</span>
                             </div>
                         </div>
-                    }
+
+                        <div class="mt-3 text-xs font-bold text-amber-800 flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
+                            <span>View All Tests (@first.Tests.Count)</span>
+                            <i class="ph ph-arrow-right"></i>
+                        </div>
+                    </div>
+                }
+
+                <!-- #3 Bronze -->
+                @{
+                    var third = filteredRankings.ElementAtOrDefault(2);
+                }
+                @if (third != null)
+                {
+                    <div @onclick="() => OpenCandidateHistory(third)" 
+                         class="bg-gradient-to-b from-amber-700/5 via-white to-white rounded-3xl p-6 border border-amber-200/80 shadow-sm hover:shadow-xl hover:border-amber-300 transition-all cursor-pointer relative flex flex-col items-center text-center order-3 mt-0 md:mt-8 group">
+                        <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-800 font-extrabold text-base flex items-center justify-center mb-3 shadow-inner ring-4 ring-amber-50 group-hover:scale-105 transition-transform">
+                            🥉 #3
+                        </div>
+                        <h4 class="font-extrabold text-slate-900 text-base truncate max-w-[220px]">@third.DisplayName</h4>
+                        <p class="text-xs text-slate-400 truncate max-w-[240px] mb-2">@third.Email</p>
+                        <span class="px-3 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-100">
+                            Level: @third.Level
+                        </span>
+                        
+                        <!-- Prominent Points -->
+                        <div class="mt-4 w-full bg-slate-50 rounded-2xl p-3 border border-slate-100 flex items-center justify-between">
+                            <div class="text-left">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Points</span>
+                                <span class="text-xl font-black text-slate-800 flex items-center">
+                                    <i class="ph-fill ph-star text-amber-500 mr-1 text-base"></i>@third.Points.ToString("N0")
+                                </span>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Accuracy</span>
+                                <span class="text-sm font-extrabold text-brand-dark block">@third.Accuracy.ToString("F1")%</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 text-xs font-semibold text-brand flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
+                            <span>View All Tests (@third.Tests.Count)</span>
+                            <i class="ph ph-arrow-right"></i>
+                        </div>
+                    </div>
                 }
             </div>
         }
-        else if (activeSection == "Unattended")
+
+        <!-- Candidate Rankings Grid (Ranked by Points) -->
+        @if (!filteredRankings.Any())
         {
-            <!-- SECTION 2: UNATTENDED TESTS (Sorted by Date Created, Latest First) -->
-            <div class="space-y-4">
-                @if (!filteredUnattendedTests.Any())
-                {
-                    <div class="bg-white rounded-2xl p-12 border border-slate-200 text-center">
-                        <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-500 flex items-center justify-center text-3xl mx-auto mb-4">
-                            <i class="ph ph-check-circle"></i>
-                        </div>
-                        <h3 class="text-base font-bold text-slate-700">All Tests Completed!</h3>
-                        <p class="text-sm text-slate-400 mt-1">There are no pending unattended tests assigned at this moment.</p>
-                    </div>
-                }
-                else
-                {
-                    @foreach (var test in pagedUnattendedTests)
-                    {
-                        var isExpanded = expandedTestKeys.Contains(test.GroupKey);
-                        <div class="bg-white rounded-2xl border transition-all duration-200 overflow-hidden @(isExpanded ? "border-amber-400 shadow-md ring-1 ring-amber-400/20" : "border-slate-200 hover:border-slate-300 shadow-sm")">
-                            
-                            <!-- Test Card Header (Clickable) -->
-                            <div @onclick="() => ToggleExpandTest(test.GroupKey)" 
-                                 class="p-5 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4 select-none hover:bg-slate-50/70 transition-colors">
-                                <div class="flex items-start space-x-4">
-                                    <div class="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center text-2xl flex-shrink-0 mt-0.5">
-                                        <i class="ph ph-clock-countdown"></i>
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center space-x-2.5 flex-wrap gap-y-1">
-                                            <h3 class="text-base font-bold text-slate-900">@test.Title</h3>
-                                            @if (test.NegativeMarkingEnabled)
-                                            {
-                                                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-100">
-                                                    Negative Marking
-                                                </span>
-                                            }
-                                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center space-x-1">
-                                                <i class="ph ph-calendar-plus text-xs"></i>
-                                                <span>Created: @FormatLocalDate(test.CreatedAt).ToString("MMM dd, yyyy hh:mm tt")</span>
-                                            </span>
-                                        </div>
-                                        <div class="flex items-center space-x-3 text-xs text-slate-500 mt-1.5 flex-wrap gap-y-1">
-                                            <span class="flex items-center space-x-1">
-                                                <i class="ph ph-question text-sm text-slate-400"></i>
-                                                <span>@test.NumberOfQuestions Questions</span>
-                                            </span>
-                                            <span>•</span>
-                                            <span class="flex items-center space-x-1">
-                                                <i class="ph ph-clock text-sm text-slate-400"></i>
-                                                <span>@test.TimeLimitMinutes Mins</span>
-                                            </span>
-                                            <span>•</span>
-                                            <span class="font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100">
-                                                @test.CandidateCount Pending Candidates
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="flex items-center space-x-3 self-end md:self-center">
-                                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 flex items-center space-x-1.5">
-                                        <i class="ph ph-hourglass text-sm"></i>
-                                        <span>@test.CandidateCount Unattended</span>
-                                    </span>
-                                    <div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 transition-transform @(isExpanded ? "rotate-180 bg-amber-500 text-white" : "")">
-                                        <i class="ph ph-caret-down text-base"></i>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- User Cards (Shown upon clicking Test Card in RANDOM ORDER) -->
-                            @if (isExpanded)
-                            {
-                                <div class="p-6 bg-slate-50/70 border-t border-slate-100 animate-fade-in">
-                                    <div class="flex items-center justify-between mb-4">
-                                        <div class="flex items-center space-x-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                            <i class="ph ph-shuffle text-amber-600 text-base"></i>
-                                            <span>Assigned Candidates (Random Order Queue)</span>
-                                        </div>
-                                        <span class="text-xs text-slate-500 font-medium">@test.Candidates.Count Pending</span>
-                                    </div>
-
-                                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        @foreach (var c in test.Candidates)
-                                        {
-                                            <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-                                                <div>
-                                                    <!-- Top Row: Status badge -->
-                                                    <div class="flex items-center justify-between mb-3">
-                                                        <span class="px-2 py-0.5 rounded text-[11px] font-bold @(c.Status == "InProgress" ? "bg-blue-50 text-blue-700 border border-blue-100 flex items-center space-x-1" : "bg-amber-50 text-amber-700 border border-amber-100")">
-                                                            @if (c.Status == "InProgress")
-                                                            {
-                                                                <span class="w-1.5 h-1.5 rounded-full bg-blue-600 animate-ping mr-1"></span>
-                                                                <span>In Progress</span>
-                                                            }
-                                                            else
-                                                            {
-                                                                <span>Not Started</span>
-                                                            }
-                                                        </span>
-                                                        <span class="text-[10px] text-slate-400 font-medium">
-                                                            Assigned
-                                                        </span>
-                                                    </div>
-
-                                                    <!-- User Info -->
-                                                    <div class="flex items-center space-x-3 mb-4">
-                                                        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-800 font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-2xs">
-                                                            @(string.IsNullOrEmpty(c.DisplayName) ? "U" : c.DisplayName.Substring(0, 1).ToUpper())
-                                                        </div>
-                                                        <div class="min-w-0 flex-1">
-                                                            <h4 class="text-sm font-bold text-slate-800 truncate" title="@c.DisplayName">@c.DisplayName</h4>
-                                                            <p class="text-xs text-slate-400 truncate" title="@c.Email">@c.Email</p>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Assessment Requirements -->
-                                                    <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-600 space-y-1 mb-3">
-                                                        <div class="flex justify-between">
-                                                            <span class="text-slate-400">Questions:</span>
-                                                            <span class="font-bold text-slate-700">@c.NumberOfQuestions</span>
-                                                        </div>
-                                                        <div class="flex justify-between">
-                                                            <span class="text-slate-400">Time Limit:</span>
-                                                            <span class="font-bold text-slate-700">@test.TimeLimitMinutes Mins</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Footer -->
-                                                <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600">
-                                                        Level: @c.Level
-                                                    </span>
-                                                    <span class="text-[11px] text-amber-600 font-semibold flex items-center space-x-1">
-                                                        <i class="ph ph-hourglass-simple"></i>
-                                                        <span>Awaiting attempt</span>
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        }
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-
-                    <!-- Unattended Pagination Bar -->
-                    @if (filteredUnattendedTests.Any())
-                    {
-                        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-xs mt-6">
-                            <div class="text-xs text-slate-500">
-                                Showing <span class="font-bold text-slate-700">@((unattendedCurrentPage - 1) * unattendedPageSize + 1)</span> to 
-                                <span class="font-bold text-slate-700">@(Math.Min(unattendedCurrentPage * unattendedPageSize, filteredUnattendedTests.Count))</span> of 
-                                <span class="font-bold text-slate-700">@filteredUnattendedTests.Count</span> unattended tests
-                            </div>
-                            <div class="flex items-center space-x-3">
-                                <!-- Direct Page Jump Input -->
-                                <div class="flex items-center space-x-1.5 text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-                                    <span class="font-medium text-slate-500">Page</span>
-                                    <input type="number"
-                                           min="1"
-                                           max="@unattendedTotalPages"
-                                           value="@unattendedCurrentPage"
-                                           @onchange="OnUnattendedPageInputChange"
-                                           class="w-12 h-7 text-center font-bold text-slate-800 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand text-xs shadow-xs"
-                                           title="Enter page number" />
-                                    <span class="text-slate-400 font-medium">of @unattendedTotalPages</span>
-                                </div>
-
-                                <!-- Navigation Buttons: First, Previous, Next, Last -->
-                                <div class="grid grid-cols-4 gap-1">
-                                    <button type="button"
-                                            @onclick="() => SetUnattendedPage(1)"
-                                            disabled="@(unattendedCurrentPage == 1)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to First Page">
-                                        <i class="ph ph-caret-double-left text-[11px]"></i>
-                                        <span class="hidden sm:inline">First</span>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetUnattendedPage(unattendedCurrentPage - 1)"
-                                            disabled="@(unattendedCurrentPage == 1)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Previous Page">
-                                        <i class="ph ph-caret-left text-[11px]"></i>
-                                        <span class="hidden sm:inline">Previous</span>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetUnattendedPage(unattendedCurrentPage + 1)"
-                                            disabled="@(unattendedCurrentPage == unattendedTotalPages)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Next Page">
-                                        <span class="hidden sm:inline">Next</span>
-                                        <i class="ph ph-caret-right text-[11px]"></i>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetUnattendedPage(unattendedTotalPages)"
-                                            disabled="@(unattendedCurrentPage == unattendedTotalPages)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Last Page">
-                                        <span class="hidden sm:inline">Last</span>
-                                        <i class="ph ph-caret-double-right text-[11px]"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    }
-                }
+            <div class="bg-white rounded-3xl p-12 border border-slate-200 text-center">
+                <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-3xl mx-auto mb-4">
+                    <i class="ph ph-magnifying-glass"></i>
+                </div>
+                <h3 class="text-base font-bold text-slate-700">No Candidates Found</h3>
+                <p class="text-sm text-slate-400 mt-1">No candidate records match your search query or level filter.</p>
             </div>
         }
-        else if (activeSection == "Rankings")
+        else
         {
-            <!-- SECTION 3: TOP 100 CANDIDATE RANKINGS -->
-            <div class="space-y-6">
-                @if (!filteredRankings.Any())
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                @foreach (var candidate in pagedRankings)
                 {
-                    <div class="bg-white rounded-2xl p-12 border border-slate-200 text-center">
-                        <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-3xl mx-auto mb-4">
-                            <i class="ph ph-magnifying-glass"></i>
+                    <div @onclick="() => OpenCandidateHistory(candidate)" 
+                         class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:shadow-xl hover:border-brand-300 transition-all cursor-pointer flex flex-col justify-between group">
+                        <div>
+                            <!-- Top row: Rank badge & Level -->
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="px-2.5 py-1 rounded-xl text-xs font-black @(candidate.Rank == 1 ? "bg-amber-100 text-amber-900 border border-amber-300" : candidate.Rank == 2 ? "bg-slate-200 text-slate-800" : candidate.Rank == 3 ? "bg-amber-50 text-amber-800 border border-amber-200" : "bg-slate-100 text-slate-700")">
+                                    @(candidate.Rank == 1 ? "🥇 Rank #1" : candidate.Rank == 2 ? "🥈 Rank #2" : candidate.Rank == 3 ? "🥉 Rank #3" : $"Rank #{candidate.Rank}")
+                                </span>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold @(candidate.Level == "Expert" ? "bg-purple-50 text-purple-700 border border-purple-200" : candidate.Level == "Intermediate" ? "bg-blue-50 text-blue-700 border border-blue-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200")">
+                                    @candidate.Level
+                                </span>
+                            </div>
+
+                            <!-- User Info -->
+                            <div class="flex items-center space-x-3.5 mb-4">
+                                <div class="w-12 h-12 rounded-2xl bg-brand/10 text-brand font-black text-base flex items-center justify-center flex-shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
+                                    @(string.IsNullOrEmpty(candidate.DisplayName) ? "U" : candidate.DisplayName.Substring(0, 1).ToUpper())
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <h4 class="text-base font-bold text-slate-800 truncate group-hover:text-brand transition-colors" title="@candidate.DisplayName">@candidate.DisplayName</h4>
+                                    <p class="text-xs text-slate-400 truncate" title="@candidate.Email">@candidate.Email</p>
+                                </div>
+                            </div>
+
+                            <!-- Prominent Points Card -->
+                            <div class="bg-gradient-to-r from-amber-50/70 to-orange-50/70 rounded-2xl p-3.5 border border-amber-200/70 flex items-center justify-between mb-4">
+                                <div>
+                                    <span class="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Total Points</span>
+                                    <span class="text-2xl font-black text-amber-900 flex items-center">
+                                        <i class="ph-fill ph-star text-amber-500 mr-1.5 text-xl"></i>
+                                        @candidate.Points.ToString("N0")
+                                    </span>
+                                </div>
+                                <div class="text-right">
+                                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Accuracy</span>
+                                    <span class="text-base font-extrabold text-brand-dark block">
+                                        @candidate.Accuracy.ToString("F1")%
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Test Summary Strip -->
+                            <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-xs text-slate-600 flex items-center justify-between mb-2">
+                                <span class="flex items-center space-x-1">
+                                    <i class="ph ph-check-circle text-emerald-600"></i>
+                                    <span>Attempted: <strong>@candidate.Tests.Count(t => t.IsAttempted)</strong></span>
+                                </span>
+                                <span class="text-slate-300">•</span>
+                                <span class="flex items-center space-x-1">
+                                    <i class="ph ph-hourglass text-amber-600"></i>
+                                    <span>Unattempted: <strong>@candidate.Tests.Count(t => !t.IsAttempted)</strong></span>
+                                </span>
+                            </div>
                         </div>
-                        <h3 class="text-base font-bold text-slate-700">No Candidates Found</h3>
-                        <p class="text-sm text-slate-400 mt-1">No candidate records match "@testSearchQuery".</p>
+
+                        <!-- Footer Link -->
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-brand group-hover:text-brand-dark transition-colors">
+                            <span>View Full History (@candidate.Tests.Count tests)</span>
+                            <i class="ph ph-arrow-right text-sm group-hover:translate-x-1 transition-transform"></i>
+                        </div>
                     </div>
                 }
-                else
-                {
-                    <!-- Podium Highlight for Top 3 (Shown on Page 1 when not actively filtering) -->
-                    @if (rankingsCurrentPage == 1 && string.IsNullOrWhiteSpace(testSearchQuery) && filteredRankings.Count >= 3)
-                    {
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-2">
-                            <!-- #2 Silver -->
-                            @{
-                                var second = filteredRankings.ElementAtOrDefault(1);
-                            }
-                            @if (second != null)
-                            {
-                                <div class="bg-gradient-to-b from-slate-50 to-white rounded-2xl p-5 border border-slate-200/80 shadow-xs relative flex flex-col items-center text-center order-2 md:order-1 mt-0 md:mt-4">
-                                    <div class="w-10 h-10 rounded-full bg-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center mb-2 shadow-xs ring-4 ring-slate-100">
-                                        🥈 #2
-                                    </div>
-                                    <h4 class="font-bold text-slate-900 text-sm truncate max-w-[200px]">@second.DisplayName</h4>
-                                    <p class="text-xs text-slate-400 truncate max-w-[220px]">@second.Email</p>
-                                    <span class="mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                                        Level: @second.Level
-                                    </span>
-                                    <div class="mt-3 grid grid-cols-2 gap-2 w-full pt-3 border-t border-slate-100 text-xs">
-                                        <div>
-                                            <span class="text-slate-400 block text-[10px]">Points</span>
-                                            <span class="font-bold text-slate-800">@second.Points.ToString("N0")</span>
-                                        </div>
-                                        <div>
-                                            <span class="text-slate-400 block text-[10px]">Accuracy</span>
-                                            <span class="font-bold text-indigo-600">@second.Accuracy.ToString("F1")%</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            }
+            </div>
 
-                            <!-- #1 Gold Champion -->
-                            @{
-                                var first = filteredRankings.FirstOrDefault();
-                            }
-                            @if (first != null)
-                            {
-                                <div class="bg-gradient-to-b from-amber-500/10 via-amber-50/50 to-white rounded-2xl p-6 border-2 border-amber-300 shadow-md relative flex flex-col items-center text-center order-1 md:order-2">
-                                    <div class="absolute -top-3.5 px-3 py-0.5 rounded-full bg-amber-400 text-amber-950 text-xs font-black tracking-wider uppercase shadow-xs flex items-center space-x-1">
-                                        <i class="ph ph-crown-simple text-sm"></i>
-                                        <span>Rank #1 Leader</span>
-                                    </div>
-                                    <div class="w-12 h-12 rounded-full bg-amber-400 text-amber-950 font-black text-base flex items-center justify-center mb-2 shadow-sm ring-4 ring-amber-100">
-                                        🥇 #1
-                                    </div>
-                                    <h4 class="font-extrabold text-slate-900 text-base truncate max-w-[220px]">@first.DisplayName</h4>
-                                    <p class="text-xs text-slate-500 truncate max-w-[240px]">@first.Email</p>
-                                    <span class="mt-2 px-3 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                        Level: @first.Level
-                                    </span>
-                                    <div class="mt-4 grid grid-cols-3 gap-2 w-full pt-3 border-t border-amber-100 text-xs">
-                                        <div>
-                                            <span class="text-slate-400 block text-[10px]">Points</span>
-                                            <span class="font-bold text-slate-900 text-sm">@first.Points.ToString("N0")</span>
-                                        </div>
-                                        <div>
-                                            <span class="text-slate-400 block text-[10px]">Accuracy</span>
-                                            <span class="font-bold text-amber-700 text-sm">@first.Accuracy.ToString("F1")%</span>
-                                        </div>
-                                        <div>
-                                            <span class="text-slate-400 block text-[10px]">Tests</span>
-                                            <span class="font-bold text-slate-900 text-sm">@first.TestsCompleted</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            }
-
-                            <!-- #3 Bronze -->
-                            @{
-                                var third = filteredRankings.ElementAtOrDefault(2);
-                            }
-                            @if (third != null)
-                            {
-                                <div class="bg-gradient-to-b from-amber-900/5 to-white rounded-2xl p-5 border border-amber-200/70 shadow-xs relative flex flex-col items-center text-center order-3 mt-0 md:mt-4">
-                                    <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-800 font-bold text-sm flex items-center justify-center mb-2 shadow-xs ring-4 ring-amber-50">
-                                        🥉 #3
-                                    </div>
-                                    <h4 class="font-bold text-slate-900 text-sm truncate max-w-[200px]">@third.DisplayName</h4>
-                                    <p class="text-xs text-slate-400 truncate max-w-[220px]">@third.Email</p>
-                                    <span class="mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800">
-                                        Level: @third.Level
-                                    </span>
-                                    <div class="mt-3 grid grid-cols-2 gap-2 w-full pt-3 border-t border-slate-100 text-xs">
-                                        <div>
-                                            <span class="text-slate-400 block text-[10px]">Points</span>
-                                            <span class="font-bold text-slate-800">@third.Points.ToString("N0")</span>
-                                        </div>
-                                        <div>
-                                            <span class="text-slate-400 block text-[10px]">Accuracy</span>
-                                            <span class="font-bold text-indigo-600">@third.Accuracy.ToString("F1")%</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            }
+            <!-- Rankings Pagination Bar -->
+            @if (rankingsTotalPages > 1)
+            {
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs mt-6">
+                    <div class="text-xs text-slate-500">
+                        Showing <span class="font-bold text-slate-700">@((rankingsCurrentPage - 1) * rankingsPageSize + 1)</span> to 
+                        <span class="font-bold text-slate-700">@(Math.Min(rankingsCurrentPage * rankingsPageSize, filteredRankings.Count))</span> of 
+                        <span class="font-bold text-slate-700">@filteredRankings.Count</span> candidates
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <!-- Direct Page Jump Input -->
+                        <div class="flex items-center space-x-1.5 text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
+                            <span class="font-medium text-slate-500">Page</span>
+                            <input type="number"
+                                   min="1"
+                                   max="@rankingsTotalPages"
+                                   value="@rankingsCurrentPage"
+                                   @onchange="OnRankingsPageInputChange"
+                                   class="w-12 h-7 text-center font-bold text-slate-800 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand text-xs shadow-xs"
+                                   title="Enter page number" />
+                            <span class="text-slate-400 font-medium">of @rankingsTotalPages</span>
                         </div>
-                    }
 
-                    <!-- Candidates Leaderboard Table -->
-                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <!-- Navigation Buttons: First, Previous, Next, Last -->
+                        <div class="grid grid-cols-4 gap-1">
+                            <button type="button"
+                                    @onclick="() => SetRankingsPage(1)"
+                                    disabled="@(rankingsCurrentPage == 1)"
+                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                    title="Go to First Page">
+                                <i class="ph ph-caret-double-left text-[11px]"></i>
+                                <span class="hidden sm:inline">First</span>
+                            </button>
+
+                            <button type="button"
+                                    @onclick="() => SetRankingsPage(rankingsCurrentPage - 1)"
+                                    disabled="@(rankingsCurrentPage == 1)"
+                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                    title="Go to Previous Page">
+                                <i class="ph ph-caret-left text-[11px]"></i>
+                                <span class="hidden sm:inline">Previous</span>
+                            </button>
+
+                            <button type="button"
+                                    @onclick="() => SetRankingsPage(rankingsCurrentPage + 1)"
+                                    disabled="@(rankingsCurrentPage == rankingsTotalPages)"
+                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                    title="Go to Next Page">
+                                <span class="hidden sm:inline">Next</span>
+                                <i class="ph ph-caret-right text-[11px]"></i>
+                            </button>
+
+                            <button type="button"
+                                    @onclick="() => SetRankingsPage(rankingsTotalPages)"
+                                    disabled="@(rankingsCurrentPage == rankingsTotalPages)"
+                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
+                                    title="Go to Last Page">
+                                <span class="hidden sm:inline">Last</span>
+                                <i class="ph ph-caret-double-right text-[11px]"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+
+        <!-- Candidate Test History Modal -->
+        @if (selectedCandidate != null)
+        {
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 sm:p-6 animate-fade-in">
+                <div class="bg-white max-w-3xl w-full max-h-[90vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
+                    
+                    <!-- Modal Header -->
+                    <div class="p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex-shrink-0 flex items-start justify-between">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-14 h-14 rounded-2xl bg-white/10 text-white font-black text-xl flex items-center justify-center shadow-inner border border-white/20">
+                                @(string.IsNullOrEmpty(selectedCandidate.DisplayName) ? "U" : selectedCandidate.DisplayName.Substring(0, 1).ToUpper())
+                            </div>
                             <div>
-                                <h3 class="text-base font-bold text-slate-800 flex items-center space-x-2">
-                                    <i class="ph ph-trophy text-amber-500 text-lg"></i>
-                                    <span>Top 100 Candidates Leaderboard</span>
-                                </h3>
-                                <p class="text-xs text-slate-400 mt-0.5">Ranked by total points earned and question accuracy percentage.</p>
-                            </div>
-                            <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 self-start sm:self-auto">
-                                @filteredRankings.Count Ranked Candidates
-                            </span>
-                        </div>
-
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left text-sm">
-                                <thead>
-                                    <tr class="text-slate-500 border-b border-slate-100 bg-slate-50/30 text-xs font-semibold uppercase tracking-wider">
-                                        <th class="px-6 py-3.5 w-20 text-center">Rank</th>
-                                        <th class="px-6 py-3.5">Candidate</th>
-                                        <th class="px-6 py-3.5">Experience Level</th>
-                                        <th class="px-6 py-3.5 text-right">Points</th>
-                                        <th class="px-6 py-3.5 text-center">Accuracy</th>
-                                        <th class="px-6 py-3.5 text-center">Tests Taken</th>
-                                        <th class="px-6 py-3.5 text-right">Avg Score</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-slate-100">
-                                    @foreach (var candidate in pagedRankings)
-                                    {
-                                        <tr class="hover:bg-slate-50/60 transition-colors">
-                                            <!-- Rank -->
-                                            <td class="px-6 py-4 text-center">
-                                                @if (candidate.Rank == 1)
-                                                {
-                                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-400 text-amber-950 font-black text-xs shadow-xs">
-                                                        🥇 1
-                                                    </span>
-                                                }
-                                                else if (candidate.Rank == 2)
-                                                {
-                                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs shadow-xs">
-                                                        🥈 2
-                                                    </span>
-                                                }
-                                                else if (candidate.Rank == 3)
-                                                {
-                                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-700/20 text-amber-900 font-bold text-xs shadow-xs">
-                                                        🥉 3
-                                                    </span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-bold text-xs">
-                                                        #@candidate.Rank
-                                                    </span>
-                                                }
-                                            </td>
-
-                                            <!-- Candidate Info -->
-                                            <td class="px-6 py-4">
-                                                <div class="flex items-center space-x-3">
-                                                    <div class="w-9 h-9 rounded-full @(candidate.Rank <= 3 ? "bg-amber-100 text-amber-800" : "bg-brand-50 text-brand") font-bold text-xs flex items-center justify-center flex-shrink-0 shadow-2xs">
-                                                        @(string.IsNullOrEmpty(candidate.DisplayName) ? "U" : candidate.DisplayName.Substring(0, 1).ToUpper())
-                                                    </div>
-                                                    <div class="min-w-0">
-                                                        <div class="font-bold text-slate-800 truncate" title="@candidate.DisplayName">@candidate.DisplayName</div>
-                                                        <div class="text-xs text-slate-400 truncate" title="@candidate.Email">@candidate.Email</div>
-                                                    </div>
-                                                </div>
-                                            </td>
-
-                                            <!-- Level -->
-                                            <td class="px-6 py-4">
-                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold @(candidate.Level == "Expert" ? "bg-purple-50 text-purple-700 border border-purple-200" : candidate.Level == "Intermediate" ? "bg-blue-50 text-blue-700 border border-blue-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200")">
-                                                    @candidate.Level
-                                                </span>
-                                            </td>
-
-                                            <!-- Points -->
-                                            <td class="px-6 py-4 text-right">
-                                                <span class="font-bold text-slate-900 text-sm">@candidate.Points.ToString("N0")</span>
-                                                <span class="text-xs text-slate-400 ml-0.5">pts</span>
-                                            </td>
-
-                                            <!-- Accuracy -->
-                                            <td class="px-6 py-4">
-                                                <div class="flex items-center justify-center space-x-2">
-                                                    <div class="w-16 h-2 bg-slate-100 rounded-full overflow-hidden">
-                                                        <div class="h-full bg-emerald-500 rounded-full" style="width: @(Math.Clamp((double)candidate.Accuracy, 0, 100))%"></div>
-                                                    </div>
-                                                    <span class="font-semibold text-slate-700 text-xs">@candidate.Accuracy.ToString("F1")%</span>
-                                                </div>
-                                            </td>
-
-                                            <!-- Tests Taken -->
-                                            <td class="px-6 py-4 text-center">
-                                                <span class="font-semibold text-slate-800">@candidate.TestsCompleted</span>
-                                            </td>
-
-                                            <!-- Avg Score -->
-                                            <td class="px-6 py-4 text-right">
-                                                @if (candidate.AverageScore.HasValue)
-                                                {
-                                                    <span class="font-bold @(candidate.AverageScore.Value >= 75 ? "text-emerald-600" : candidate.AverageScore.Value >= 50 ? "text-blue-600" : "text-amber-600")">
-                                                        @candidate.AverageScore.Value.ToString("F1")%
-                                                    </span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-slate-400 font-medium">--</span>
-                                                }
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <!-- Rankings Pagination Bar -->
-                        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t border-slate-100 bg-slate-50/40">
-                            <div class="text-xs text-slate-500">
-                                Showing <span class="font-bold text-slate-700">@((rankingsCurrentPage - 1) * rankingsPageSize + 1)</span> to 
-                                <span class="font-bold text-slate-700">@(Math.Min(rankingsCurrentPage * rankingsPageSize, filteredRankings.Count))</span> of 
-                                <span class="font-bold text-slate-700">@filteredRankings.Count</span> candidates
-                            </div>
-                            <div class="flex items-center space-x-3">
-                                <!-- Direct Page Jump Input -->
-                                <div class="flex items-center space-x-1.5 text-xs text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                                    <span class="font-medium text-slate-500">Page</span>
-                                    <input type="number"
-                                           min="1"
-                                           max="@rankingsTotalPages"
-                                           value="@rankingsCurrentPage"
-                                           @onchange="OnRankingsPageInputChange"
-                                           class="w-12 h-7 text-center font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand text-xs shadow-xs"
-                                           title="Enter page number" />
-                                    <span class="text-slate-400 font-medium">of @rankingsTotalPages</span>
+                                <div class="flex items-center space-x-2">
+                                    <h3 class="text-xl font-extrabold tracking-tight">@selectedCandidate.DisplayName</h3>
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-400 text-amber-950">
+                                        Rank #@selectedCandidate.Rank
+                                    </span>
                                 </div>
-
-                                <!-- Navigation Buttons: First, Previous, Next, Last -->
-                                <div class="grid grid-cols-4 gap-1">
-                                    <button type="button"
-                                            @onclick="() => SetRankingsPage(1)"
-                                            disabled="@(rankingsCurrentPage == 1)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to First Page">
-                                        <i class="ph ph-caret-double-left text-[11px]"></i>
-                                        <span class="hidden sm:inline">First</span>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetRankingsPage(rankingsCurrentPage - 1)"
-                                            disabled="@(rankingsCurrentPage == 1)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Previous Page">
-                                        <i class="ph ph-caret-left text-[11px]"></i>
-                                        <span class="hidden sm:inline">Previous</span>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetRankingsPage(rankingsCurrentPage + 1)"
-                                            disabled="@(rankingsCurrentPage == rankingsTotalPages)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Next Page">
-                                        <span class="hidden sm:inline">Next</span>
-                                        <i class="ph ph-caret-right text-[11px]"></i>
-                                    </button>
-
-                                    <button type="button"
-                                            @onclick="() => SetRankingsPage(rankingsTotalPages)"
-                                            disabled="@(rankingsCurrentPage == rankingsTotalPages)"
-                                            class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                            title="Go to Last Page">
-                                        <span class="hidden sm:inline">Last</span>
-                                        <i class="ph ph-caret-double-right text-[11px]"></i>
-                                    </button>
+                                <p class="text-xs text-indigo-200 mt-0.5">@selectedCandidate.Email</p>
+                                <div class="flex items-center space-x-3 mt-2 text-xs">
+                                    <span class="px-2.5 py-0.5 rounded-lg bg-white/10 text-white font-semibold">
+                                        Level: @selectedCandidate.Level
+                                    </span>
+                                    <span class="font-bold text-amber-300 flex items-center">
+                                        <i class="ph-fill ph-star mr-1"></i> @selectedCandidate.Points.ToString("N0") Points
+                                    </span>
+                                    <span class="text-indigo-200">
+                                        Accuracy: <strong class="text-white">@selectedCandidate.Accuracy.ToString("F1")%</strong>
+                                    </span>
                                 </div>
                             </div>
                         </div>
+
+                        <button type="button" 
+                                @onclick="CloseCandidateHistory" 
+                                class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors text-lg" 
+                                title="Close Modal">
+                            <i class="ph ph-x"></i>
+                        </button>
                     </div>
-                }
+
+                    <!-- Modal Subheader: Filter Pills & Summary -->
+                    <div class="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
+                        <div class="flex items-center space-x-2">
+                            <button type="button" 
+                                    @onclick='() => candidateTestModalFilter = "All"' 
+                                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all @(candidateTestModalFilter == "All" ? "bg-slate-900 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100")">
+                                All Tests (@selectedCandidate.Tests.Count)
+                            </button>
+                            <button type="button" 
+                                    @onclick='() => candidateTestModalFilter = "Attempted"' 
+                                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all @(candidateTestModalFilter == "Attempted" ? "bg-emerald-600 text-white shadow-sm" : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100")">
+                                Attempted (@selectedCandidate.Tests.Count(t => t.IsAttempted))
+                            </button>
+                            <button type="button" 
+                                    @onclick='() => candidateTestModalFilter = "Unattempted"' 
+                                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all @(candidateTestModalFilter == "Unattempted" ? "bg-amber-600 text-white shadow-sm" : "bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100")">
+                                Unattempted (@selectedCandidate.Tests.Count(t => !t.IsAttempted))
+                            </button>
+                        </div>
+
+                        <span class="text-xs text-slate-500 font-medium">
+                            Showing @filteredCandidateTests.Count test record(s)
+                        </span>
+                    </div>
+
+                    <!-- Modal Body: Scrollable Test History List -->
+                    <div class="p-6 overflow-y-auto flex-1 space-y-4 bg-slate-50/50">
+                        @if (!filteredCandidateTests.Any())
+                        {
+                            <div class="bg-white rounded-2xl p-10 text-center border border-slate-200">
+                                <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mx-auto mb-3">
+                                    <i class="ph ph-clipboard"></i>
+                                </div>
+                                <h4 class="text-sm font-bold text-slate-700">No Tests in this Category</h4>
+                                <p class="text-xs text-slate-400 mt-1">This candidate has no tests matching "@candidateTestModalFilter".</p>
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var test in filteredCandidateTests)
+                            {
+                                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs hover:shadow-md transition-all">
+                                    <!-- Top Row: Title, Topics & Status Badge -->
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                                        <div>
+                                            <h4 class="text-base font-bold text-slate-900">@test.Title</h4>
+                                            <p class="text-xs text-slate-500 mt-0.5">
+                                                @(test.Topics.Any() ? string.Join(" • ", test.Topics) : "General Assessment")
+                                            </p>
+                                        </div>
+
+                                        <div>
+                                            @if (test.Status == "Disqualified")
+                                            {
+                                                <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                                                    <i class="ph ph-shield-warning text-sm"></i>
+                                                    <span>Disqualified</span>
+                                                </span>
+                                            }
+                                            else if (test.IsAttempted)
+                                            {
+                                                <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                    <i class="ph ph-check-circle text-sm"></i>
+                                                    <span>Attempted</span>
+                                                </span>
+                                            }
+                                            else if (test.Status == "In Progress")
+                                            {
+                                                <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                                    <span class="w-2 h-2 rounded-full bg-blue-600 animate-ping"></span>
+                                                    <span>In Progress</span>
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                                    <i class="ph ph-hourglass text-sm"></i>
+                                                    <span>Unattempted</span>
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <!-- Score & Details Grid -->
+                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs mb-3">
+                                        <div>
+                                            <span class="text-slate-400 block text-[10px] font-bold uppercase">Score</span>
+                                            @if (test.IsAttempted)
+                                            {
+                                                <span class="font-extrabold text-slate-900 text-sm">
+                                                    @(test.OverallScore ?? 0) / @test.NumberOfQuestions
+                                                    <span class="text-brand font-bold text-xs ml-1">(@(test.PercentageScore.HasValue ? $"{test.PercentageScore.Value:F1}%" : "0%"))</span>
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="font-bold text-slate-400 text-sm">-- / @test.NumberOfQuestions</span>
+                                            }
+                                        </div>
+
+                                        <div>
+                                            <span class="text-slate-400 block text-[10px] font-bold uppercase">Time Limit</span>
+                                            <span class="font-bold text-slate-700">@test.TimeLimitMinutes mins</span>
+                                        </div>
+
+                                        <div>
+                                            <span class="text-slate-400 block text-[10px] font-bold uppercase">Time Taken</span>
+                                            <span class="font-bold text-slate-700">
+                                                @(test.ElapsedTime.HasValue && test.ElapsedTime.Value > TimeSpan.Zero ? test.ElapsedTime.Value.ToString(@"mm\m\ ss\s") : "--")
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <span class="text-slate-400 block text-[10px] font-bold uppercase">Date</span>
+                                            <span class="font-bold text-slate-700">
+                                                @FormatLocalDate(test.CompletedAt ?? test.StartedAt ?? test.CreatedAt).ToString("MMM dd, yyyy")
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Card Actions / Review Link -->
+                                    <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                                        <div class="flex items-center space-x-2 text-slate-400">
+                                            @if (test.NegativeMarkingEnabled)
+                                            {
+                                                <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-100 text-[10px] font-semibold">Negative Marking (-0.25)</span>
+                                            }
+                                            @if (test.WarningCount > 0)
+                                            {
+                                                <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold flex items-center space-x-1">
+                                                    <i class="ph ph-shield-warning"></i>
+                                                    <span>@test.WarningCount warnings</span>
+                                                </span>
+                                            }
+                                        </div>
+
+                                        @if (test.IsAttempted)
+                                        {
+                                            <button type="button" 
+                                                    @onclick="() => NavigateToReview(test.TestId)" 
+                                                    class="px-3.5 py-1.5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold transition-colors flex items-center space-x-1.5 shadow-2xs">
+                                                <span>Review Assessment</span>
+                                                <i class="ph ph-arrow-right"></i>
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-slate-400 font-medium italic">Candidate has not submitted yet</span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end flex-shrink-0">
+                        <button type="button" 
+                                @onclick="CloseCandidateHistory" 
+                                class="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-colors">
+                            Close
+                        </button>
+                    </div>
+                </div>
             </div>
         }
     }
 }
 else
 {
-    @if (dashboardData == null)
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="flex flex-col items-center justify-center p-8 bg-white rounded-2xl border border-rose-100 shadow-sm max-w-md mx-auto my-12 text-center animate-fade-in">
+            <div class="w-12 h-12 bg-rose-50 text-rose-600 rounded-xl flex items-center justify-center text-2xl mb-3 mx-auto">
+                <i class="ph ph-warning-circle"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-800 mb-1">Failed to Load Dashboard</h3>
+            <p class="text-xs text-slate-500 mb-5 leading-relaxed">@errorMessage</p>
+            <button type="button" @onclick="ReloadDashboard" class="px-5 py-2.5 bg-brand hover:bg-brand-dark text-white text-xs font-bold rounded-xl transition-colors shadow-sm flex items-center space-x-2 mx-auto">
+                <i class="ph ph-arrow-clockwise text-sm"></i>
+                <span>Retry</span>
+            </button>
+        </div>
+    }
+    else if (dashboardData == null)
     {
         <div class="flex items-center justify-center h-64">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
@@ -1191,7 +939,7 @@ else
     
     <AptitudeTest.UI.Components.AssessmentStartModal 
         IsVisible="showStartModal" 
-        TestDetails="pendingTestMock" 
+        TestDetails="@(dashboardData?.PendingTestDetails ?? pendingTestMock)" 
         OnClose="CloseStartModal" 
         OnStart="StartAssessment" />
 }
@@ -1201,122 +949,64 @@ else
     private bool isAdmin = false;
     private bool isLoadingAdmin = false;
     private AdminDashboardActivityDto? adminData = null;
-    private string activeSection = "Attended"; // "Attended", "Unattended", "Rankings"
-    private HashSet<string> expandedTestKeys = new();
 
-    private string _testSearchQuery = "";
-    private string testSearchQuery
+    private AdminCandidateRankingDto? selectedCandidate = null;
+    private string candidateTestModalFilter = "All"; // "All", "Attempted", "Unattempted"
+    private string selectedLevelFilter = "All"; // "All", "Expert", "Intermediate", "Beginner"
+
+    private string _candidateSearchQuery = "";
+    private string candidateSearchQuery
     {
-        get => _testSearchQuery;
+        get => _candidateSearchQuery;
         set
         {
-            if (_testSearchQuery != value)
+            if (_candidateSearchQuery != value)
             {
-                _testSearchQuery = value;
-                attendedCurrentPage = 1;
-                unattendedCurrentPage = 1;
+                _candidateSearchQuery = value;
                 rankingsCurrentPage = 1;
             }
         }
     }
 
-    private void ToggleExpandTest(string groupKey)
+    private void SetLevelFilter(string level)
     {
-        if (expandedTestKeys.Contains(groupKey))
-        {
-            expandedTestKeys.Remove(groupKey);
-        }
-        else
-        {
-            expandedTestKeys.Add(groupKey);
-        }
+        selectedLevelFilter = level;
+        rankingsCurrentPage = 1;
     }
 
-    // --- Attended Tests Pagination ---
-    private int attendedCurrentPage = 1;
-    private int attendedPageSize = 4;
+    private void OpenCandidateHistory(AdminCandidateRankingDto candidate)
+    {
+        selectedCandidate = candidate;
+        candidateTestModalFilter = "All";
+    }
 
-    private List<AdminTestGroupDto> filteredAttendedTests => (adminData?.AttendedTests ?? new())
-        .Where(t => string.IsNullOrWhiteSpace(testSearchQuery) || 
-                    t.Title.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase) ||
-                    t.Topics.Any(top => top.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase)) ||
-                    t.Candidates.Any(c => c.DisplayName.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase) || c.Email.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase)))
-        .OrderByDescending(t => t.CreatedAt)
+    private void CloseCandidateHistory()
+    {
+        selectedCandidate = null;
+    }
+
+    private List<CandidateTestRecordDto> filteredCandidateTests => (selectedCandidate?.Tests ?? new())
+        .Where(t => candidateTestModalFilter switch
+        {
+            "Attempted" => t.IsAttempted,
+            "Unattempted" => !t.IsAttempted,
+            _ => true
+        })
+        .OrderByDescending(t => t.CompletedAt ?? t.StartedAt ?? t.CreatedAt)
         .ToList();
 
-    private int attendedTotalPages => !filteredAttendedTests.Any()
-        ? 1
-        : (int)Math.Ceiling((double)filteredAttendedTests.Count / attendedPageSize);
-
-    private List<AdminTestGroupDto> pagedAttendedTests => filteredAttendedTests
-        .Skip((attendedCurrentPage - 1) * attendedPageSize)
-        .Take(attendedPageSize)
-        .ToList();
-
-    private void SetAttendedPage(int page)
-    {
-        if (page >= 1 && page <= attendedTotalPages)
-        {
-            attendedCurrentPage = page;
-        }
-    }
-
-    private void OnAttendedPageInputChange(ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out int p))
-        {
-            p = Math.Clamp(p, 1, attendedTotalPages);
-            attendedCurrentPage = p;
-        }
-    }
-
-    // --- Unattended Tests Pagination ---
-    private int unattendedCurrentPage = 1;
-    private int unattendedPageSize = 4;
-
-    private List<AdminTestGroupDto> filteredUnattendedTests => (adminData?.UnattendedTests ?? new())
-        .Where(t => string.IsNullOrWhiteSpace(testSearchQuery) || 
-                    t.Title.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase) ||
-                    t.Topics.Any(top => top.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase)) ||
-                    t.Candidates.Any(c => c.DisplayName.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase) || c.Email.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase)))
-        .OrderByDescending(t => t.CreatedAt)
-        .ToList();
-
-    private int unattendedTotalPages => !filteredUnattendedTests.Any()
-        ? 1
-        : (int)Math.Ceiling((double)filteredUnattendedTests.Count / unattendedPageSize);
-
-    private List<AdminTestGroupDto> pagedUnattendedTests => filteredUnattendedTests
-        .Skip((unattendedCurrentPage - 1) * unattendedPageSize)
-        .Take(unattendedPageSize)
-        .ToList();
-
-    private void SetUnattendedPage(int page)
-    {
-        if (page >= 1 && page <= unattendedTotalPages)
-        {
-            unattendedCurrentPage = page;
-        }
-    }
-
-    private void OnUnattendedPageInputChange(ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out int p))
-        {
-            p = Math.Clamp(p, 1, unattendedTotalPages);
-            unattendedCurrentPage = p;
-        }
-    }
-
-    // --- Top 100 Candidates Rankings Pagination ---
+    // --- Top Candidates Rankings Pagination ---
     private int rankingsCurrentPage = 1;
-    private int rankingsPageSize = 10;
+    private int rankingsPageSize = 12;
 
     private List<AdminCandidateRankingDto> filteredRankings => (adminData?.TopCandidates ?? new())
-        .Where(c => string.IsNullOrWhiteSpace(testSearchQuery) ||
-                    c.DisplayName.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase) ||
-                    c.Email.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase) ||
-                    c.Level.Contains(testSearchQuery, StringComparison.OrdinalIgnoreCase))
+        .Where(c => (selectedLevelFilter == "All" || c.Level.Equals(selectedLevelFilter, StringComparison.OrdinalIgnoreCase)) &&
+                    (string.IsNullOrWhiteSpace(candidateSearchQuery) ||
+                     c.DisplayName.Contains(candidateSearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                     c.Email.Contains(candidateSearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                     c.Level.Contains(candidateSearchQuery, StringComparison.OrdinalIgnoreCase)))
+        .OrderByDescending(c => c.Points)
+        .ThenByDescending(c => c.Accuracy)
         .ToList();
 
     private int rankingsTotalPages => !filteredRankings.Any()
@@ -1436,13 +1126,46 @@ else
     private void OpenStartModal() => showStartModal = true;
     private void CloseStartModal() => showStartModal = false;
     
-    private void StartAssessment(Guid testId)
+    private bool isStartingPendingTest = false;
+
+    private async Task StartAssessment(Guid testId)
     {
+        if (isStartingPendingTest) return;
+
         if (dashboardData?.ActiveTestId != null)
         {
+            showStartModal = false;
             NavigationManager.NavigateTo($"/test/{dashboardData.ActiveTestId}");
+            return;
         }
-        showStartModal = false;
+
+        if (dashboardData?.PendingConfigId != null)
+        {
+            isStartingPendingTest = true;
+            try
+            {
+                var response = await Http.PostAsync($"api/Test/start-from-config/{dashboardData.PendingConfigId}", null);
+                if (response.IsSuccessStatusCode)
+                {
+                    var payload = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+                    if (payload.TryGetProperty("testId", out var idProp) && idProp.TryGetGuid(out var generatedTestId))
+                    {
+                        showStartModal = false;
+                        NavigationManager.NavigateTo($"/test/{generatedTestId}");
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error starting test from config: {ex.Message}");
+            }
+            finally
+            {
+                isStartingPendingTest = false;
+                showStartModal = false;
+            }
+        }
     }
 
     private void NavigateToReview(Guid testId)
@@ -1450,8 +1173,23 @@ else
         NavigationManager.NavigateTo($"/test/{testId}/review");
     }
 
+    private string? errorMessage = null;
+
+    private async Task ReloadDashboard()
+    {
+        errorMessage = null;
+        dashboardData = null;
+        await LoadDashboardDataAsync();
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        await LoadDashboardDataAsync();
+    }
+
+    private async Task LoadDashboardDataAsync()
+    {
+        errorMessage = null;
         try 
         {
             var authState = await AuthStateProvider.GetAuthenticationStateAsync();
@@ -1464,17 +1202,10 @@ else
                 try
                 {
                     adminData = await Http.GetFromJsonAsync<AdminDashboardActivityDto>("api/Admin/dashboard-activity");
-                    if (adminData?.AttendedTests?.Any() == true)
-                    {
-                        expandedTestKeys.Add(adminData.AttendedTests.First().GroupKey);
-                    }
-                    if (adminData?.UnattendedTests?.Any() == true)
-                    {
-                        expandedTestKeys.Add(adminData.UnattendedTests.First().GroupKey);
-                    }
                 }
                 catch (Exception ex)
                 {
+                    errorMessage = "Unable to connect to the server. Please verify your connection and try again.";
                     Console.WriteLine($"Error loading admin dashboard: {ex.Message}");
                 }
                 finally
@@ -1489,6 +1220,7 @@ else
         }
         catch (Exception ex)
         {
+            errorMessage = "Unable to connect to the server. Please verify your connection and try again.";
             Console.WriteLine($"Error loading dashboard: {ex.Message}");
         }
     }

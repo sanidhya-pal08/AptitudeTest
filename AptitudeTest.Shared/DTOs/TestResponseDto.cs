@@ -7,6 +7,7 @@ namespace AptitudeTest.Shared.DTOs
     {
         public Guid Id { get; set; }
         public Guid UserId { get; set; }
+        public bool IsConfiguration { get; set; }
         public int NumberOfQuestions { get; set; }
         public string Status { get; set; }
         public string Topics { get; set; } = string.Empty;
