@@ -210,8 +210,14 @@
                     <!-- Optional Diagram Image -->
                     @if (q.ImageUrls != null && q.ImageUrls.Any())
                     {
-                        <div class="mb-4 p-2 bg-slate-50 border border-slate-100 rounded-xl max-w-md overflow-hidden">
-                            <img src="@q.ImageUrls.First()" alt="Question Diagram" class="max-h-56 object-contain rounded-lg mx-auto" />
+                        var resolvedQImg = ImageUrlHelper.Resolve(Http, q.ImageUrls.First());
+                        <div class="mb-4 p-2 bg-slate-50 border border-slate-100 rounded-xl max-w-md overflow-hidden relative group cursor-pointer"
+                             @onclick='() => OpenLightbox(resolvedQImg, "Question Diagram")'>
+                            <img src="@resolvedQImg" alt="Question Diagram" class="max-h-56 object-contain rounded-lg mx-auto" />
+                            <span class="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-900/75 text-white text-[10px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1">
+                                <i class="ph ph-magnifying-glass-plus"></i>
+                                <span>Zoom</span>
+                            </span>
                         </div>
                     }
 
@@ -222,15 +228,37 @@
                             var opt = q.Options[i];
                             string letter = i < optionLetters.Length ? optionLetters[i] : (i + 1).ToString();
                             bool isCorrectOption = isAnswerVisible && q.CorrectAnswerId == opt.Id;
+                            bool hasOptImg = !string.IsNullOrWhiteSpace(opt.ImageUrl);
+                            string resolvedOptImg = hasOptImg ? ImageUrlHelper.Resolve(Http, opt.ImageUrl) : string.Empty;
 
-                            <div class="flex items-center space-x-3 p-3 rounded-xl border text-sm transition-colors @(isCorrectOption ? "border-emerald-500 bg-emerald-50/70 text-emerald-950 font-semibold shadow-2xs" : "border-slate-100 bg-slate-50/60 text-slate-700")">
-                                <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 @(isCorrectOption ? "bg-emerald-600 text-white" : "bg-white border border-slate-200 text-slate-600")">
-                                    @letter
-                                </span>
-                                <span class="flex-1"><MathText Text="@opt.OptionText" /></span>
-                                @if (isCorrectOption)
+                            <div class="flex flex-col gap-2 p-3 rounded-xl border text-sm transition-colors @(isCorrectOption ? "border-emerald-500 bg-emerald-50/70 text-emerald-950 font-semibold shadow-2xs" : "border-slate-100 bg-slate-50/60 text-slate-700")">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 @(isCorrectOption ? "bg-emerald-600 text-white" : "bg-white border border-slate-200 text-slate-600")">
+                                        @letter
+                                    </span>
+                                    <span class="flex-1">
+                                        @if (!string.IsNullOrWhiteSpace(opt.OptionText))
+                                        {
+                                            <MathText Text="@opt.OptionText" />
+                                        }
+                                        else if (hasOptImg)
+                                        {
+                                            <span class="text-xs text-slate-400 italic">Visual Option @letter</span>
+                                        }
+                                    </span>
+                                    @if (isCorrectOption)
+                                    {
+                                        <i class="ph-fill ph-check-circle text-emerald-600 text-lg"></i>
+                                    }
+                                </div>
+                                @if (hasOptImg)
                                 {
-                                    <i class="ph-fill ph-check-circle text-emerald-600 text-lg"></i>
+                                    <div class="pl-10">
+                                        <img src="@resolvedOptImg"
+                                             alt="Option @letter Diagram"
+                                             @onclick='() => OpenLightbox(resolvedOptImg, $"Option {letter}")'
+                                             class="max-h-28 object-contain rounded-lg border border-slate-200 bg-white p-1 cursor-pointer hover:ring-2 hover:ring-brand transition-all" />
+                                    </div>
                                 }
                             </div>
                         }
@@ -389,27 +417,52 @@
                     }
                 </div>
 
-                <!-- Optional Image URL -->
+                <!-- Optional Question Image (Upload from PC or Paste External URL) -->
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Image URL (Optional Diagram or Graphic)</label>
-                    <input type="text" @bind="questionImageUrl" placeholder="https://example.com/diagram.png" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-brand" />
+                    <div class="flex justify-between items-center mb-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">Question Image (Optional Diagram or Graphic)</label>
+                        <span class="text-[11px] text-slate-400">PNG, JPG, WEBP, GIF • Max 5 MB</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="text" @bind="questionImageUrl" placeholder="Upload a file or paste https://example.com/diagram.png" class="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-brand" />
+                        <label class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-brand border border-indigo-200 text-xs font-bold cursor-pointer transition-colors flex items-center space-x-1.5 flex-shrink-0">
+                            @if (isUploadingQuestionImage)
+                            {
+                                <div class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-brand"></div>
+                                <span>Uploading...</span>
+                            }
+                            else
+                            {
+                                <i class="ph ph-upload-simple text-sm"></i>
+                                <span>Upload</span>
+                            }
+                            <InputFile OnChange="HandleQuestionImageUpload" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" disabled="@isUploadingQuestionImage" />
+                        </label>
+                        @if (!string.IsNullOrWhiteSpace(questionImageUrl))
+                        {
+                            <button type="button" @onclick='() => questionImageUrl = ""' class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition-colors" title="Clear image">
+                                <i class="ph ph-x text-sm"></i>
+                            </button>
+                        }
+                    </div>
                     @if (!string.IsNullOrWhiteSpace(questionImageUrl))
                     {
-                        <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-xl max-h-40 overflow-hidden flex items-center justify-center">
-                            <img src="@questionImageUrl" alt="Preview" class="max-h-36 object-contain rounded" @onerror="() => {}" />
+                        var previewUrl = ImageUrlHelper.Resolve(Http, questionImageUrl);
+                        <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-xl max-h-44 overflow-hidden flex items-center justify-center">
+                            <img src="@previewUrl" alt="Preview" class="max-h-40 object-contain rounded" />
                         </div>
                     }
                 </div>
 
-                <!-- Options List with Correct Answer Selector and Dynamic Add/Remove -->
+                <!-- Options List with Correct Answer Selector, Optional Images, and Dynamic Add/Remove -->
                 <div>
                     <div class="flex justify-between items-center mb-2">
-                        <label class="block text-xs font-semibold text-slate-700">Answer Options (Select the radio button for the correct answer)</label>
+                        <label class="block text-xs font-semibold text-slate-700">Answer Options (Select radio for correct answer • Images optional per option)</label>
                         <div class="flex items-center space-x-2">
                             <button type="button" @onclick="SetTrueFalsePreset" class="text-[11px] font-semibold text-slate-600 hover:text-brand bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-md transition-colors">
                                 True/False Preset
                             </button>
-                            @if (optionInputs.Count < 5)
+                            @if (optionRows.Count < 5)
                             {
                                 <button type="button" @onclick="AddOptionInput" class="text-[11px] font-semibold text-brand hover:text-brand-dark bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-md transition-colors flex items-center space-x-1">
                                     <i class="ph ph-plus"></i>
@@ -422,34 +475,83 @@
                         @{
                             string[] modalLetters = new[] { "A", "B", "C", "D", "E" };
                         }
-                        @for (int i = 0; i < optionInputs.Count; i++)
+                        @for (int i = 0; i < optionRows.Count; i++)
                         {
                             int index = i;
+                            var row = optionRows[index];
                             bool isCorrect = currentQuestionModel.CorrectOptionIndex == index;
-                            <div class="space-y-1">
-                                <div class="flex items-center space-x-3 p-2.5 rounded-xl border @(isCorrect ? "border-brand bg-brand-50/40" : "border-slate-200 bg-white")">
+                            bool hasImg = !string.IsNullOrWhiteSpace(row.ImageUrl);
+                            <div class="space-y-1.5">
+                                <div class="flex items-center space-x-2.5 p-2.5 rounded-xl border @(isCorrect ? "border-brand bg-brand-50/40" : "border-slate-200 bg-white")">
                                     <input type="radio" name="correctOption" checked="@isCorrect" @onchange="() => currentQuestionModel.CorrectOptionIndex = index" class="h-4 w-4 text-brand focus:ring-brand cursor-pointer" />
-                                    <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold @(isCorrect ? "bg-brand text-white" : "bg-slate-100 text-slate-600")">
+                                    <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 @(isCorrect ? "bg-brand text-white" : "bg-slate-100 text-slate-600")">
                                         @(index < modalLetters.Length ? modalLetters[index] : (index + 1).ToString())
                                     </span>
-                                    <input type="text" @bind="optionInputs[index]" @bind:event="oninput" placeholder="Enter option @(index < modalLetters.Length ? modalLetters[index] : (index + 1).ToString())..." class="flex-1 bg-transparent text-sm text-slate-800 focus:outline-none" />
+                                    <input type="text" @bind="row.Text" @bind:event="oninput" placeholder="Option @(index < modalLetters.Length ? modalLetters[index] : (index + 1).ToString()) text (optional if image attached)..." class="flex-1 bg-transparent text-sm text-slate-800 focus:outline-none" />
                                     
+                                    <button type="button"
+                                            @onclick="() => row.ShowImagePicker = !row.ShowImagePicker"
+                                            class="px-2 py-1 rounded-lg border text-xs font-semibold transition-colors flex items-center space-x-1 @(hasImg ? "bg-indigo-50 border-indigo-200 text-brand" : "bg-slate-50 border-slate-200 text-slate-500 hover:text-brand")"
+                                            title="Attach or edit an image for this option">
+                                        <i class="ph ph-image text-sm"></i>
+                                        @if (hasImg)
+                                        {
+                                            <span class="text-[10px]">Img</span>
+                                        }
+                                    </button>
+
                                     @if (isCorrect)
                                     {
                                         <span class="text-[11px] font-bold text-brand px-2 py-0.5 bg-brand-100 rounded-md">Correct</span>
                                     }
 
-                                    @if (optionInputs.Count > 2)
+                                    @if (optionRows.Count > 2)
                                     {
                                         <button type="button" @onclick="() => RemoveOptionInput(index)" class="text-slate-400 hover:text-rose-600 p-1 transition-colors" title="Remove this option">
                                             <i class="ph ph-trash text-sm"></i>
                                         </button>
                                     }
                                 </div>
-                                @if (!string.IsNullOrWhiteSpace(optionInputs[index]) && (optionInputs[index].Contains('$') || optionInputs[index].Contains('\\')))
+
+                                @if (row.ShowImagePicker || hasImg)
+                                {
+                                    <div class="ml-10 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                        <div class="flex items-center gap-2">
+                                            <input type="text" @bind="row.ImageUrl" placeholder="Upload option diagram or paste URL..." class="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-brand" />
+                                            <label class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-brand border border-indigo-200 text-xs font-bold cursor-pointer transition-colors flex items-center space-x-1 flex-shrink-0">
+                                                @if (row.IsUploading)
+                                                {
+                                                    <div class="animate-spin rounded-full h-3 w-3 border-b-2 border-brand"></div>
+                                                    <span>Uploading...</span>
+                                                }
+                                                else
+                                                {
+                                                    <i class="ph ph-upload-simple text-xs"></i>
+                                                    <span>Upload</span>
+                                                }
+                                                <InputFile OnChange="(e) => HandleOptionImageUpload(index, e)" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" disabled="@row.IsUploading" />
+                                            </label>
+                                            @if (hasImg)
+                                            {
+                                                <button type="button" @onclick='() => { row.ImageUrl = ""; row.ShowImagePicker = false; }' class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 bg-white transition-colors" title="Remove option image">
+                                                    <i class="ph ph-x text-xs"></i>
+                                                </button>
+                                            }
+                                        </div>
+                                        @if (hasImg)
+                                        {
+                                            var optPreviewUrl = ImageUrlHelper.Resolve(Http, row.ImageUrl);
+                                            <div class="p-1.5 bg-white border border-slate-100 rounded-lg inline-flex">
+                                                <img src="@optPreviewUrl" alt="Option Preview" class="max-h-24 object-contain rounded" />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+
+                                @if (!string.IsNullOrWhiteSpace(row.Text) && (row.Text.Contains('$') || row.Text.Contains('\\')))
                                 {
                                     <div class="pl-12 text-xs text-indigo-700 font-medium">
-                                        Preview: <MathText Text="@optionInputs[index]" />
+                                        Preview: <MathText Text="@row.Text" />
                                     </div>
                                 }
                             </div>
@@ -688,7 +790,30 @@
     </div>
 }
 
+<ImageLightbox ImageUrl="@lightboxUrl" Caption="@lightboxCaption" OnClose="CloseLightbox" />
+
 @code {
+    private class OptionEditorRow
+    {
+        public string Text { get; set; } = string.Empty;
+        public string ImageUrl { get; set; } = string.Empty;
+        public bool ShowImagePicker { get; set; } = false;
+        public bool IsUploading { get; set; } = false;
+    }
+
+    private string? lightboxUrl;
+    private string? lightboxCaption;
+    private void OpenLightbox(string url, string caption)
+    {
+        lightboxUrl = url;
+        lightboxCaption = caption;
+    }
+    private void CloseLightbox()
+    {
+        lightboxUrl = null;
+        lightboxCaption = null;
+    }
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
     private bool isAdmin = false;
@@ -707,9 +832,10 @@
     private bool isEditMode = false;
     private Guid? editingQuestionId;
     private bool isSubmitting = false;
+    private bool isUploadingQuestionImage = false;
     private string modalError = "";
     private string successBanner = "";
-    private List<string> optionInputs = new() { "", "", "", "" };
+    private List<OptionEditorRow> optionRows = new() { new(), new(), new(), new() };
     private string questionImageUrl = "";
 
     private QuestionCreateDto currentQuestionModel = new();
@@ -859,7 +985,7 @@
         isEditMode = false;
         editingQuestionId = null;
         questionImageUrl = "";
-        optionInputs = new List<string> { "", "", "", "" };
+        optionRows = new List<OptionEditorRow> { new(), new(), new(), new() };
         currentQuestionModel = new QuestionCreateDto
         {
             Difficulty = GetDifficultyInt(activeDifficulty),
@@ -880,10 +1006,16 @@
         questionImageUrl = q.ImageUrls?.FirstOrDefault() ?? "";
 
         var sortedOpts = q.Options.OrderBy(o => o.DisplayOrder).ToList();
-        optionInputs = sortedOpts.Select(o => o.OptionText).ToList();
-        if (optionInputs.Count < 2)
+        optionRows = sortedOpts.Select(o => new OptionEditorRow
         {
-            while (optionInputs.Count < 4) optionInputs.Add("");
+            Text = o.OptionText ?? "",
+            ImageUrl = o.ImageUrl ?? "",
+            ShowImagePicker = !string.IsNullOrWhiteSpace(o.ImageUrl)
+        }).ToList();
+
+        if (optionRows.Count < 2)
+        {
+            while (optionRows.Count < 4) optionRows.Add(new OptionEditorRow());
         }
 
         int correctIdx = sortedOpts.FindIndex(o => o.Id == q.CorrectAnswerId);
@@ -911,28 +1043,117 @@
 
     private void AddOptionInput()
     {
-        if (optionInputs.Count < 5)
+        if (optionRows.Count < 5)
         {
-            optionInputs.Add("");
+            optionRows.Add(new OptionEditorRow());
         }
     }
 
     private void RemoveOptionInput(int index)
     {
-        if (optionInputs.Count > 2 && index >= 0 && index < optionInputs.Count)
+        if (optionRows.Count > 2 && index >= 0 && index < optionRows.Count)
         {
-            optionInputs.RemoveAt(index);
-            if (currentQuestionModel.CorrectOptionIndex >= optionInputs.Count)
+            optionRows.RemoveAt(index);
+            if (currentQuestionModel.CorrectOptionIndex >= optionRows.Count)
             {
-                currentQuestionModel.CorrectOptionIndex = optionInputs.Count - 1;
+                currentQuestionModel.CorrectOptionIndex = optionRows.Count - 1;
             }
         }
     }
 
     private void SetTrueFalsePreset()
     {
-        optionInputs = new List<string> { "True", "False" };
+        optionRows = new List<OptionEditorRow>
+        {
+            new OptionEditorRow { Text = "True" },
+            new OptionEditorRow { Text = "False" }
+        };
         currentQuestionModel.CorrectOptionIndex = 0;
+    }
+
+    private async Task<string?> UploadImageFileAsync(IBrowserFile file)
+    {
+        const long maxFileSize = 5 * 1024 * 1024;
+        if (file.Size > maxFileSize)
+        {
+            modalError = "Image size exceeds 5 MB limit. Please choose a smaller image.";
+            return null;
+        }
+
+        using var content = new MultipartFormDataContent();
+        using var fileContent = new StreamContent(file.OpenReadStream(maxFileSize));
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+            string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType);
+        content.Add(fileContent, "file", file.Name);
+
+        var response = await Http.PostAsync("api/Upload/image", content);
+        if (response.IsSuccessStatusCode)
+        {
+            var payload = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            if (payload.TryGetProperty("url", out var urlProp))
+            {
+                return urlProp.GetString();
+            }
+        }
+        else
+        {
+            var errText = await response.Content.ReadAsStringAsync();
+            modalError = $"Image upload failed: {errText}";
+        }
+        return null;
+    }
+
+    private async Task HandleQuestionImageUpload(InputFileChangeEventArgs e)
+    {
+        modalError = "";
+        var file = e.File;
+        if (file == null) return;
+
+        isUploadingQuestionImage = true;
+        try
+        {
+            var uploadedUrl = await UploadImageFileAsync(file);
+            if (!string.IsNullOrEmpty(uploadedUrl))
+            {
+                questionImageUrl = uploadedUrl;
+            }
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error uploading image: {ex.Message}";
+        }
+        finally
+        {
+            isUploadingQuestionImage = false;
+        }
+    }
+
+    private async Task HandleOptionImageUpload(int index, InputFileChangeEventArgs e)
+    {
+        modalError = "";
+        if (index < 0 || index >= optionRows.Count) return;
+        var file = e.File;
+        if (file == null) return;
+
+        var row = optionRows[index];
+        row.IsUploading = true;
+        try
+        {
+            var uploadedUrl = await UploadImageFileAsync(file);
+            if (!string.IsNullOrEmpty(uploadedUrl))
+            {
+                row.ImageUrl = uploadedUrl;
+                row.ShowImagePicker = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error uploading option image: {ex.Message}";
+        }
+        finally
+        {
+            row.IsUploading = false;
+        }
     }
 
     private async Task SubmitQuestionForm()
@@ -945,25 +1166,30 @@
             return;
         }
 
-        if (optionInputs.Count < 2)
+        if (optionRows.Count < 2)
         {
             modalError = "Please provide at least 2 answer options.";
             return;
         }
 
-        if (optionInputs.Any(o => string.IsNullOrWhiteSpace(o)))
+        if (optionRows.Any(o => string.IsNullOrWhiteSpace(o.Text) && string.IsNullOrWhiteSpace(o.ImageUrl)))
         {
-            modalError = "Please ensure all added option fields contain text, or remove extra blank options.";
+            modalError = "Each option must have either text or an attached image (or remove blank options).";
             return;
         }
 
-        if (currentQuestionModel.CorrectOptionIndex < 0 || currentQuestionModel.CorrectOptionIndex >= optionInputs.Count)
+        if (currentQuestionModel.CorrectOptionIndex < 0 || currentQuestionModel.CorrectOptionIndex >= optionRows.Count)
         {
             modalError = "Please select a valid correct answer option.";
             return;
         }
 
-        currentQuestionModel.Options = optionInputs.Select(o => o.Trim()).ToList();
+        currentQuestionModel.Options = optionRows.Select(o => o.Text.Trim()).ToList();
+        currentQuestionModel.OptionDetails = optionRows.Select(o => new QuestionOptionInputDto
+        {
+            OptionText = o.Text.Trim(),
+            ImageUrl = string.IsNullOrWhiteSpace(o.ImageUrl) ? null : o.ImageUrl.Trim()
+        }).ToList();
 
         if (!string.IsNullOrWhiteSpace(questionImageUrl))
         {

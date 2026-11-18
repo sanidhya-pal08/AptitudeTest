@@ -1,0 +1,41 @@
+@if (!string.IsNullOrEmpty(ImageUrl))
+{
+    <div class="fixed inset-0 z-[100] bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8 animate-fade-in"
+         @onclick="Close">
+        <div class="relative max-w-5xl max-h-[92vh] flex flex-col items-center" @onclick:stopPropagation="true">
+            <button type="button"
+                    @onclick="Close"
+                    class="absolute -top-3 -right-3 w-10 h-10 rounded-full bg-white text-slate-800 hover:bg-rose-600 hover:text-white shadow-xl flex items-center justify-center transition-colors z-10 border border-slate-200"
+                    title="Close image preview">
+                <i class="ph ph-x text-lg font-bold"></i>
+            </button>
+
+            <div class="bg-white rounded-2xl p-3 shadow-2xl border border-slate-200 max-h-[85vh] overflow-auto">
+                <img src="@ImageUrl"
+                     alt="@(Caption ?? "Enlarged diagram")"
+                     class="max-w-[88vw] max-h-[78vh] object-contain rounded-xl mx-auto" />
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Caption))
+            {
+                <div class="mt-3 px-4 py-1.5 rounded-full bg-slate-800/80 text-white text-xs font-medium shadow-md">
+                    @Caption
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? ImageUrl { get; set; }
+    [Parameter] public string? Caption { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private async Task Close()
+    {
+        if (OnClose.HasDelegate)
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+}

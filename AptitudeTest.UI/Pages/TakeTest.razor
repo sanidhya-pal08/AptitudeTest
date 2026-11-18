@@ -187,24 +187,89 @@ else if (testData != null && currentQuestion != null)
 
                             @if (currentQuestion.ImageUrls != null && currentQuestion.ImageUrls.Any())
                             {
-                                <div class="mb-6 relative group rounded-xl overflow-hidden border border-slate-100">
-                                    <img src="@currentQuestion.ImageUrls.First()" class="w-full h-auto" alt="Question Diagram" />
+                                <div class="space-y-3 mb-2">
+                                    @foreach (var rawImgUrl in currentQuestion.ImageUrls.Where(u => !string.IsNullOrWhiteSpace(u)))
+                                    {
+                                        var resolvedUrl = ImageUrlHelper.Resolve(Http, rawImgUrl);
+                                        <div class="relative group rounded-2xl overflow-hidden border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-center cursor-pointer hover:border-brand/50 transition-colors"
+                                             @onclick='() => OpenLightbox(resolvedUrl, $"Question {currentQuestion.DisplayOrder} Diagram")'>
+                                            <img src="@resolvedUrl" class="max-h-80 w-auto object-contain rounded-xl mx-auto" alt="Question Diagram" />
+                                            <span class="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1.5 shadow-sm">
+                                                <i class="ph ph-magnifying-glass-plus"></i>
+                                                <span>Click to zoom</span>
+                                            </span>
+                                        </div>
+                                    }
                                 </div>
                             }
                         </div>
 
-                        <!-- Options Container -->
-                        <div class="space-y-3">
-                            @{
-                                string[] labels = new[] { "A", "B", "C", "D", "E", "F" };
-                                int optIdx = 0;
-                                var isSelectedId = answers.ContainsKey(currentQuestion.QuestionId) ? answers[currentQuestion.QuestionId] : (Guid?)null;
+                        <!-- Options Container (Adaptive List vs 2x2 Visual Card Grid) -->
+                        @{
+                            string[] labels = new[] { "A", "B", "C", "D", "E", "F" };
+                            int optIdx = 0;
+                            var isSelectedId = answers.ContainsKey(currentQuestion.QuestionId) ? answers[currentQuestion.QuestionId] : (Guid?)null;
+                            bool useVisualGrid = currentQuestion.Options.Count(o => !string.IsNullOrWhiteSpace(o.ImageUrl)) >= 2
+                                                 && currentQuestion.Options.All(o => (o.OptionText?.Length ?? 0) <= 25);
+                        }
+                        <div class="@(useVisualGrid ? "grid grid-cols-1 sm:grid-cols-2 gap-4" : "space-y-3")">
+                            @foreach (var opt in currentQuestion.Options)
+                            {
+                                bool selected = isSelectedId == opt.Id;
+                                string label = optIdx < labels.Length ? labels[optIdx] : (optIdx + 1).ToString();
+                                bool hasOptImg = !string.IsNullOrWhiteSpace(opt.ImageUrl);
+                                string resolvedOptImg = hasOptImg ? ImageUrlHelper.Resolve(Http, opt.ImageUrl) : string.Empty;
 
-                                foreach (var opt in currentQuestion.Options)
+                                if (useVisualGrid)
                                 {
-                                    bool selected = isSelectedId == opt.Id;
-                                    string label = optIdx < labels.Length ? labels[optIdx] : (optIdx + 1).ToString();
-                                    
+                                    <div @key="opt.Id"
+                                         @onclick="() => SelectOption(currentQuestion.QuestionId, opt.Id)"
+                                         class="cursor-pointer flex flex-col p-4 rounded-2xl border transition-all duration-200 @(selected ? "border-brand bg-brand/5 ring-2 ring-brand/20 shadow-md" : "border-slate-200 hover:border-slate-300 bg-white hover:shadow-sm")">
+                                        <div class="flex items-center justify-between mb-3">
+                                            <div class="flex items-center space-x-2.5">
+                                                @if (selected)
+                                                {
+                                                    <div class="w-5 h-5 rounded-full border-2 border-brand flex items-center justify-center">
+                                                        <div class="w-2.5 h-2.5 rounded-full bg-brand"></div>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="w-5 h-5 rounded-full border-2 border-slate-300"></div>
+                                                }
+                                                <div class="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs @(selected ? "bg-brand text-white shadow-sm" : "bg-slate-100 text-slate-600")">
+                                                    @label
+                                                </div>
+                                            </div>
+                                            @if (hasOptImg)
+                                            {
+                                                <button type="button"
+                                                        @onclick:stopPropagation="true"
+                                                        @onclick='() => OpenLightbox(resolvedOptImg, $"Option {label}")'
+                                                        class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-brand transition-colors"
+                                                        title="Enlarge option diagram">
+                                                    <i class="ph ph-magnifying-glass-plus text-sm"></i>
+                                                </button>
+                                            }
+                                        </div>
+
+                                        @if (hasOptImg)
+                                        {
+                                            <div class="flex-1 flex items-center justify-center bg-slate-50/70 rounded-xl p-2 border border-slate-100 mb-2">
+                                                <img src="@resolvedOptImg" alt="Option @label" class="max-h-40 w-auto object-contain rounded-lg" />
+                                            </div>
+                                        }
+
+                                        @if (!string.IsNullOrWhiteSpace(opt.OptionText))
+                                        {
+                                            <div class="text-center text-sm text-slate-700 font-semibold select-none mt-1">
+                                                <MathText Text="@opt.OptionText" />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
                                     <div @key="opt.Id"
                                          @onclick="() => SelectOption(currentQuestion.QuestionId, opt.Id)" 
                                          class="cursor-pointer flex items-center p-4 rounded-xl border transition-all duration-200 @(selected ? "border-brand bg-brand/5 ring-1 ring-brand/20 shadow-sm" : "border-slate-200 hover:border-slate-300 bg-white")">
@@ -226,12 +291,28 @@ else if (testData != null && currentQuestion != null)
                                             @label
                                         </div>
                                         
-                                        <div class="text-slate-700 font-medium select-none">
-                                            <MathText Text="@opt.OptionText" />
+                                        <div class="flex-1 flex items-center justify-between gap-4 min-w-0">
+                                            <div class="text-slate-700 font-medium select-none">
+                                                @if (!string.IsNullOrWhiteSpace(opt.OptionText))
+                                                {
+                                                    <MathText Text="@opt.OptionText" />
+                                                }
+                                            </div>
+                                            @if (hasOptImg)
+                                            {
+                                                <div class="relative group flex-shrink-0"
+                                                     @onclick:stopPropagation="true"
+                                                     @onclick='() => OpenLightbox(resolvedOptImg, $"Option {label}")'>
+                                                    <img src="@resolvedOptImg" alt="Option @label" class="h-16 w-24 object-contain rounded-lg border border-slate-200 bg-white p-1 hover:ring-2 hover:ring-brand transition-all" />
+                                                    <span class="absolute inset-0 bg-slate-900/40 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                                        <i class="ph ph-magnifying-glass-plus text-base"></i>
+                                                    </span>
+                                                </div>
+                                            }
                                         </div>
                                     </div>
-                                    optIdx++;
                                 }
+                                optIdx++;
                             }
                         </div>
                     </div>
@@ -679,7 +760,21 @@ else
     <div class="h-screen flex items-center justify-center text-red-500 font-medium bg-slate-50">Error loading test.</div>
 }
 
+<ImageLightbox ImageUrl="@lightboxUrl" Caption="@lightboxCaption" OnClose="CloseLightbox" />
+
 @code {
+    private string? lightboxUrl;
+    private string? lightboxCaption;
+    private void OpenLightbox(string url, string caption)
+    {
+        lightboxUrl = url;
+        lightboxCaption = caption;
+    }
+    private void CloseLightbox()
+    {
+        lightboxUrl = null;
+        lightboxCaption = null;
+    }
     [Parameter]
     public Guid TestId { get; set; }
 

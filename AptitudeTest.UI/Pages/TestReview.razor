@@ -209,55 +209,138 @@ else if (review != null && currentQuestion != null)
 
                             @if (currentQuestion.ImageUrls != null && currentQuestion.ImageUrls.Any())
                             {
-                                <div class="mt-4 rounded-xl overflow-hidden border border-slate-100 max-h-80">
-                                    <img src="@currentQuestion.ImageUrls.First()" class="w-full h-auto object-contain" alt="Diagram" />
+                                <div class="mt-4 space-y-3">
+                                    @foreach (var rawImgUrl in currentQuestion.ImageUrls.Where(u => !string.IsNullOrWhiteSpace(u)))
+                                    {
+                                        var resolvedUrl = ImageUrlHelper.Resolve(Http, rawImgUrl);
+                                        <div class="relative group rounded-2xl overflow-hidden border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-center cursor-pointer hover:border-brand/50 transition-colors"
+                                             @onclick='() => OpenLightbox(resolvedUrl, $"Question {currentQuestion.DisplayOrder} Diagram")'>
+                                            <img src="@resolvedUrl" class="max-h-80 w-auto object-contain rounded-xl mx-auto" alt="Diagram" />
+                                            <span class="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-slate-900/75 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1.5 shadow-sm">
+                                                <i class="ph ph-magnifying-glass-plus"></i>
+                                                <span>Click to zoom</span>
+                                            </span>
+                                        </div>
+                                    }
                                 </div>
                             }
                         </div>
 
-                        <!-- Options List with Color-Coded Correct/Selected Status -->
-                        <div class="space-y-3">
-                            @{
-                                string[] labels = new[] { "A", "B", "C", "D", "E", "F" };
-                                int oIdx = 0;
+                        <!-- Options List / Adaptive 2x2 Grid with Color-Coded Correct/Selected Status -->
+                        @{
+                            string[] labels = new[] { "A", "B", "C", "D", "E", "F" };
+                            int oIdx = 0;
+                            bool useVisualGrid = currentQuestion.Options.Count(o => !string.IsNullOrWhiteSpace(o.ImageUrl)) >= 2
+                                                 && currentQuestion.Options.All(o => (o.OptionText?.Length ?? 0) <= 25);
+                        }
+                        <div class="@(useVisualGrid ? "grid grid-cols-1 sm:grid-cols-2 gap-4" : "space-y-3")">
+                            @foreach (var opt in currentQuestion.Options)
+                            {
+                                string letter = oIdx < labels.Length ? labels[oIdx] : (oIdx + 1).ToString();
+                                bool isCorrect = opt.IsCorrect;
+                                bool isSelected = opt.IsSelected;
+                                bool hasOptImg = !string.IsNullOrWhiteSpace(opt.ImageUrl);
+                                string resolvedOptImg = hasOptImg ? ImageUrlHelper.Resolve(Http, opt.ImageUrl) : string.Empty;
 
-                                foreach (var opt in currentQuestion.Options)
+                                string cardClass = "bg-white border-slate-200";
+                                string badgeClass = "bg-slate-100 text-slate-500";
+
+                                if (isCorrect && isSelected)
                                 {
-                                    string letter = oIdx < labels.Length ? labels[oIdx] : (oIdx + 1).ToString();
-                                    bool isCorrect = opt.IsCorrect;
-                                    bool isSelected = opt.IsSelected;
+                                    cardClass = "border-2 border-emerald-500 bg-emerald-50/40 shadow-sm";
+                                    badgeClass = "bg-emerald-600 text-white font-bold";
+                                }
+                                else if (isCorrect && !isSelected)
+                                {
+                                    cardClass = "border-2 border-emerald-400 bg-emerald-50/20";
+                                    badgeClass = "bg-emerald-600 text-white font-bold";
+                                }
+                                else if (!isCorrect && isSelected)
+                                {
+                                    cardClass = "border-2 border-rose-400 bg-rose-50/40";
+                                    badgeClass = "bg-rose-500 text-white font-bold";
+                                }
 
-                                    string cardClass = "bg-white border-slate-200";
-                                    string badgeClass = "bg-slate-100 text-slate-500";
+                                if (useVisualGrid)
+                                {
+                                    <div class="flex flex-col p-4 rounded-2xl border transition-all @cardClass">
+                                        <div class="flex items-center justify-between gap-2 mb-3">
+                                            <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm flex-shrink-0 @badgeClass">
+                                                @letter
+                                            </div>
+                                            <div class="flex items-center space-x-1.5">
+                                                @if (isCorrect && isSelected)
+                                                {
+                                                    <span class="text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 rounded-full flex items-center space-x-1">
+                                                        <i class="ph-fill ph-check-circle text-emerald-600"></i>
+                                                        <span>Correct</span>
+                                                    </span>
+                                                }
+                                                else if (isCorrect && !isSelected)
+                                                {
+                                                    <span class="text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 rounded-full flex items-center space-x-1">
+                                                        <i class="ph-fill ph-check-circle text-emerald-600"></i>
+                                                        <span>Answer</span>
+                                                    </span>
+                                                }
+                                                else if (!isCorrect && isSelected)
+                                                {
+                                                    <span class="text-[11px] font-bold text-rose-800 bg-rose-100 border border-rose-200 px-2.5 py-0.5 rounded-full flex items-center space-x-1">
+                                                        <i class="ph-fill ph-x-circle text-rose-600"></i>
+                                                        <span>Your Pick</span>
+                                                    </span>
+                                                }
+                                                @if (hasOptImg)
+                                                {
+                                                    <button type="button"
+                                                            @onclick='() => OpenLightbox(resolvedOptImg, $"Option {letter}")'
+                                                            class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-brand transition-colors"
+                                                            title="Zoom option diagram">
+                                                        <i class="ph ph-magnifying-glass-plus text-sm"></i>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
 
-                                    if (isCorrect && isSelected)
-                                    {
-                                        cardClass = "border-2 border-emerald-500 bg-emerald-50/40 shadow-sm";
-                                        badgeClass = "bg-emerald-600 text-white font-bold";
-                                    }
-                                    else if (isCorrect && !isSelected)
-                                    {
-                                        cardClass = "border-2 border-emerald-400 bg-emerald-50/20";
-                                        badgeClass = "bg-emerald-600 text-white font-bold";
-                                    }
-                                    else if (!isCorrect && isSelected)
-                                    {
-                                        cardClass = "border-2 border-rose-400 bg-rose-50/40";
-                                        badgeClass = "bg-rose-500 text-white font-bold";
-                                    }
+                                        @if (hasOptImg)
+                                        {
+                                            <div class="flex-1 flex items-center justify-center bg-white/80 rounded-xl p-2 border border-slate-100 mb-2 cursor-pointer"
+                                                 @onclick='() => OpenLightbox(resolvedOptImg, $"Option {letter}")'>
+                                                <img src="@resolvedOptImg" alt="Option @letter" class="max-h-40 w-auto object-contain rounded-lg" />
+                                            </div>
+                                        }
 
-                                    <div class="flex items-center justify-between p-4 rounded-xl border transition-all @cardClass">
-                                        <div class="flex items-center space-x-3.5">
+                                        @if (!string.IsNullOrWhiteSpace(opt.OptionText))
+                                        {
+                                            <div class="text-center text-sm text-slate-800 font-semibold select-none">
+                                                <MathText Text="@opt.OptionText" />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="flex items-center justify-between gap-4 p-4 rounded-xl border transition-all @cardClass">
+                                        <div class="flex items-center space-x-3.5 min-w-0 flex-1">
                                             <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm flex-shrink-0 @badgeClass">
                                                 @letter
                                             </div>
                                             <span class="text-slate-800 font-medium select-none">
-                                                <MathText Text="@opt.OptionText" />
+                                                @if (!string.IsNullOrWhiteSpace(opt.OptionText))
+                                                {
+                                                    <MathText Text="@opt.OptionText" />
+                                                }
                                             </span>
                                         </div>
 
-                                        <!-- Status Indicator Badge for Option -->
-                                        <div class="flex items-center space-x-2">
+                                        <div class="flex items-center space-x-3 flex-shrink-0">
+                                            @if (hasOptImg)
+                                            {
+                                                <img src="@resolvedOptImg"
+                                                     alt="Option @letter"
+                                                     @onclick='() => OpenLightbox(resolvedOptImg, $"Option {letter}")'
+                                                     class="h-14 w-20 object-contain rounded-lg border border-slate-200 bg-white p-1 cursor-pointer hover:ring-2 hover:ring-brand transition-all" />
+                                            }
                                             @if (isCorrect && isSelected)
                                             {
                                                 <span class="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-3 py-1 rounded-full flex items-center space-x-1">
@@ -281,9 +364,9 @@ else if (review != null && currentQuestion != null)
                                             }
                                         </div>
                                     </div>
-
-                                    oIdx++;
                                 }
+
+                                oIdx++;
                             }
                         </div>
 
@@ -448,7 +531,22 @@ else if (review != null && currentQuestion != null)
     </div>
 }
 
+<ImageLightbox ImageUrl="@lightboxUrl" Caption="@lightboxCaption" OnClose="CloseLightbox" />
+
 @code {
+    private string? lightboxUrl;
+    private string? lightboxCaption;
+    private void OpenLightbox(string url, string caption)
+    {
+        lightboxUrl = url;
+        lightboxCaption = caption;
+    }
+    private void CloseLightbox()
+    {
+        lightboxUrl = null;
+        lightboxCaption = null;
+    }
+
     [Parameter]
     public Guid TestId { get; set; }
 

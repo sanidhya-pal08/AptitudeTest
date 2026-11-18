@@ -50,20 +50,45 @@ namespace AptitudeTest.Infrastructure.Services
             return question == null ? null : _mapper.Map<QuestionResponseDto>(question);
         }
 
+        private static List<QuestionOptionInputDto> ResolveOptionInputs(QuestionCreateDto dto)
+        {
+            if (dto.OptionDetails != null && dto.OptionDetails.Any())
+            {
+                return dto.OptionDetails.Select(d => new QuestionOptionInputDto
+                {
+                    OptionText = d.OptionText?.Trim() ?? string.Empty,
+                    ImageUrl = string.IsNullOrWhiteSpace(d.ImageUrl) ? null : d.ImageUrl.Trim()
+                }).ToList();
+            }
+
+            return (dto.Options ?? new List<string>()).Select(o => new QuestionOptionInputDto
+            {
+                OptionText = o?.Trim() ?? string.Empty,
+                ImageUrl = null
+            }).ToList();
+        }
+
         public async Task<QuestionResponseDto> CreateQuestionAsync(QuestionCreateDto dto)
         {
             var question = _mapper.Map<Question>(dto);
             question.Id = Guid.NewGuid();
             question.Status = true;
-            
+            question.ImageUrls = (dto.ImageUrls ?? new List<string>())
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Select(u => u.Trim())
+                .ToList();
+
+            var optionInputs = ResolveOptionInputs(dto);
+
             // Add options
-            for (int i = 0; i < dto.Options.Count; i++)
+            for (int i = 0; i < optionInputs.Count; i++)
             {
                 var option = new QuestionOption
                 {
                     Id = Guid.NewGuid(),
                     QuestionId = question.Id,
-                    OptionText = dto.Options[i],
+                    OptionText = optionInputs[i].OptionText,
+                    ImageUrl = optionInputs[i].ImageUrl,
                     DisplayOrder = i + 1
                 };
                 question.Options.Add(option);
@@ -93,12 +118,17 @@ namespace AptitudeTest.Infrastructure.Services
             question.SubTopic = dto.SubTopic;
             question.Difficulty = (Difficulty)dto.Difficulty;
             question.QuestionText = dto.QuestionText;
-            question.ImageUrls = dto.ImageUrls ?? new List<string>();
+            question.ImageUrls = (dto.ImageUrls ?? new List<string>())
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Select(u => u.Trim())
+                .ToList();
             question.Explanation = dto.Explanation;
+
+            var optionInputs = ResolveOptionInputs(dto);
 
             // Update options in-place to preserve relationships and avoid concurrency conflicts
             var existingOptions = question.Options.OrderBy(o => o.DisplayOrder).ToList();
-            int newCount = dto.Options.Count;
+            int newCount = optionInputs.Count;
             int currentCount = existingOptions.Count;
 
             Guid? newCorrectAnswerId = null;
@@ -108,7 +138,8 @@ namespace AptitudeTest.Infrastructure.Services
             for (int i = 0; i < commonCount; i++)
             {
                 var opt = existingOptions[i];
-                opt.OptionText = dto.Options[i];
+                opt.OptionText = optionInputs[i].OptionText;
+                opt.ImageUrl = optionInputs[i].ImageUrl;
                 opt.DisplayOrder = i + 1;
 
                 if (i == dto.CorrectOptionIndex)
@@ -137,7 +168,8 @@ namespace AptitudeTest.Infrastructure.Services
                     {
                         Id = Guid.NewGuid(),
                         QuestionId = question.Id,
-                        OptionText = dto.Options[i],
+                        OptionText = optionInputs[i].OptionText,
+                        ImageUrl = optionInputs[i].ImageUrl,
                         DisplayOrder = i + 1,
                         TenantId = question.TenantId
                     };

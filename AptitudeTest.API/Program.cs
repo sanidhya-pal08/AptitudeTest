@@ -36,6 +36,7 @@ builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IQuestionService, Apti
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITestService, AptitudeTest.Infrastructure.Services.TestService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IDashboardService, AptitudeTest.Infrastructure.Services.DashboardService>();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAdminService, AptitudeTest.Infrastructure.Services.AdminService>();
+builder.Services.AddSingleton<AptitudeTest.Shared.Interfaces.IFileStorageService, AptitudeTest.Infrastructure.Services.LocalFileStorageService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITenantService, AptitudeTest.Infrastructure.Services.TenantService>();
 
@@ -76,6 +77,16 @@ if (app.Configuration.GetValue<bool>("EnableHttpsRedirection", false))
 }
 
 app.UseCors("AllowBlazorWasm");
+
+// Serve uploaded images from persistent folder outside publish\
+var uploadRootPath = app.Configuration["Storage:UploadRootPath"]
+    ?? Path.Combine(app.Environment.ContentRootPath, "Uploads");
+Directory.CreateDirectory(Path.Combine(uploadRootPath, "images"));
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadRootPath),
+    RequestPath = "/uploads"
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
