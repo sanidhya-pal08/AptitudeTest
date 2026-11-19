@@ -85,35 +85,45 @@
                 <input type="text"
                        @bind="searchQuery"
                        @bind:event="oninput"
+                       @bind:after="ResetPagination"
                        placeholder="Search questions or topics..."
                        class="pl-9 pr-7 py-2 border border-slate-200 bg-white rounded-xl text-xs sm:text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:border-brand w-52 sm:w-64 shadow-2xs" />
                 @if (!string.IsNullOrEmpty(searchQuery))
                 {
-                    <button type="button" @onclick="() => searchQuery = string.Empty" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    <button type="button" @onclick="ClearSearch" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                         <i class="ph-fill ph-x-circle text-xs"></i>
                     </button>
                 }
             </div>
 
-            <!-- Status Filter -->
-            <AuthorizeView Roles="Admin">
-                <Authorized>
-                    <select @bind="selectedStatusFilter" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
-                        <option value="All">All Statuses</option>
-                        <option value="Active">Active Only</option>
-                        <option value="SoftDeleted">Archived Only</option>
-                    </select>
-                </Authorized>
-            </AuthorizeView>
+            <!-- Category Filter -->
+            <select @bind="selectedCategory" @bind:after="ResetPagination" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
+                <option value="">All Categories</option>
+                @foreach (var cat in availableCategories)
+                {
+                    <option value="@cat">@cat</option>
+                }
+            </select>
 
             <!-- Topic Filter -->
-            <select @bind="selectedTopic" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
+            <select @bind="selectedTopic" @bind:after="ResetPagination" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
                 <option value="">All Topics</option>
                 @foreach (var topic in availableTopics)
                 {
                     <option value="@topic">@topic</option>
                 }
             </select>
+
+            <!-- Status Filter -->
+            <AuthorizeView Roles="Admin">
+                <Authorized>
+                    <select @bind="selectedStatusFilter" @bind:after="ResetPagination" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
+                        <option value="All">All Statuses</option>
+                        <option value="Active">Active Only</option>
+                        <option value="SoftDeleted">Archived Only</option>
+                    </select>
+                </Authorized>
+            </AuthorizeView>
         </div>
     </div>
 
@@ -159,10 +169,10 @@
     {
         <div class="space-y-4">
             @{
-                int qNumber = 1;
+                int qNumber = (currentPage - 1) * pageSize + 1;
                 string[] optionLetters = new[] { "A", "B", "C", "D", "E", "F" };
             }
-            @foreach (var q in FilteredQuestions)
+            @foreach (var q in PaginatedQuestions)
             {
                 bool isAnswerVisible = revealedQuestionIds.Contains(q.Id);
                 <div class="bg-white rounded-2xl border @(!q.Status ? "border-amber-200 bg-amber-50/20" : "border-slate-100") shadow-sm p-6 hover:border-brand/30 transition-all">
@@ -333,6 +343,87 @@
                 qNumber++;
             }
         </div>
+
+        <!-- Pagination Controls Bar (Order: First, Prev, Input Box, Next, Last) -->
+        @if (TotalPages > 1 || TotalQuestionsCount > 0)
+        {
+            <div class="mt-8 bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+                <!-- Summary & Page Size Selection -->
+                <div class="flex items-center space-x-3 text-xs sm:text-sm text-slate-500 order-2 md:order-1">
+                    <span>
+                        Showing <strong class="text-slate-800">@((currentPage - 1) * pageSize + 1)</strong>
+                        to <strong class="text-slate-800">@(Math.Min(currentPage * pageSize, TotalQuestionsCount))</strong>
+                        of <strong class="text-slate-800">@TotalQuestionsCount</strong> questions
+                    </span>
+                    <span class="text-slate-300">|</span>
+                    <div class="flex items-center space-x-1.5">
+                        <span class="text-xs text-slate-400">Per page:</span>
+                        <select @bind="pageSize" @bind:after="OnPageSizeChanged" class="border border-slate-200 bg-white rounded-lg px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-brand">
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Strict Order: First, Prev, Input Box, Next, Last -->
+                <div class="flex items-center space-x-2 order-1 md:order-2">
+                    <!-- 1. First -->
+                    <button type="button"
+                            @onclick="GoToFirstPage"
+                            disabled="@(currentPage <= 1)"
+                            class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1.5 @(currentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Go to First Page">
+                        <i class="ph ph-caret-double-left text-sm"></i>
+                        <span class="hidden sm:inline">First</span>
+                    </button>
+
+                    <!-- 2. Prev -->
+                    <button type="button"
+                            @onclick="GoToPrevPage"
+                            disabled="@(currentPage <= 1)"
+                            class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1.5 @(currentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Previous Page">
+                        <i class="ph ph-caret-left text-sm"></i>
+                        <span class="hidden sm:inline">Prev</span>
+                    </button>
+
+                    <!-- 3. Input Box -->
+                    <div class="flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 rounded-xl border border-slate-200">
+                        <span class="text-xs text-slate-500 font-medium pl-0.5">Page</span>
+                        <input type="number"
+                               min="1"
+                               max="@TotalPages"
+                               @bind="pageInputString"
+                               @bind:event="oninput"
+                               @onkeydown="HandlePageInputKeyDown"
+                               @onblur="ApplyPageInput"
+                               class="w-14 text-center py-1 bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-brand shadow-2xs" />
+                        <span class="text-xs text-slate-500 font-medium pr-0.5">of @TotalPages</span>
+                    </div>
+
+                    <!-- 4. Next -->
+                    <button type="button"
+                            @onclick="GoToNextPage"
+                            disabled="@(currentPage >= TotalPages)"
+                            class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1.5 @(currentPage >= TotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Next Page">
+                        <span class="hidden sm:inline">Next</span>
+                        <i class="ph ph-caret-right text-sm"></i>
+                    </button>
+
+                    <!-- 5. Last -->
+                    <button type="button"
+                            @onclick="GoToLastPage"
+                            disabled="@(currentPage >= TotalPages)"
+                            class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1.5 @(currentPage >= TotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Go to Last Page">
+                        <span class="hidden sm:inline">Last</span>
+                        <i class="ph ph-caret-double-right text-sm"></i>
+                    </button>
+                </div>
+            </div>
+        }
     }
 </div>
 
@@ -823,9 +914,15 @@
     private List<QuestionResponseDto> allQuestions = new();
     private bool isLoading = true;
     private string activeDifficulty = "Easy";
+    private string selectedCategory = "";
     private string selectedTopic = "";
     private string searchQuery = "";
     private HashSet<Guid> revealedQuestionIds = new();
+
+    // Pagination State
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private string pageInputString = "1";
 
     // Admin Add / Edit Modal State
     private bool showQuestionModal = false;
@@ -866,6 +963,7 @@
         allQuestions.Where(q =>
             (isAdmin || q.Status) &&
             string.Equals(q.Difficulty, activeDifficulty, StringComparison.OrdinalIgnoreCase) &&
+            (string.IsNullOrEmpty(selectedCategory) || string.Equals(q.Category, selectedCategory, StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrEmpty(selectedTopic) || string.Equals(q.SubTopic, selectedTopic, StringComparison.OrdinalIgnoreCase)) &&
             (!isAdmin || selectedStatusFilter == "All" || (selectedStatusFilter == "Active" && q.Status) || (selectedStatusFilter == "SoftDeleted" && !q.Status)) &&
             (string.IsNullOrWhiteSpace(searchQuery) ||
@@ -873,6 +971,27 @@
              q.SubTopic.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
              q.Category.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
              q.Options.Any(o => o.OptionText.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))));
+
+    private int TotalQuestionsCount => FilteredQuestions.Count();
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling((double)TotalQuestionsCount / pageSize));
+
+    private IEnumerable<QuestionResponseDto> PaginatedQuestions
+    {
+        get
+        {
+            if (currentPage > TotalPages)
+            {
+                currentPage = TotalPages;
+                pageInputString = TotalPages.ToString();
+            }
+            if (currentPage < 1)
+            {
+                currentPage = 1;
+                pageInputString = "1";
+            }
+            return FilteredQuestions.Skip((currentPage - 1) * pageSize).Take(pageSize);
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -894,6 +1013,29 @@
             if (result != null)
             {
                 allQuestions = result;
+
+                // Dynamically populate topics and categories
+                var loadedTopics = allQuestions
+                    .Select(q => q.SubTopic)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct()
+                    .OrderBy(s => s)
+                    .ToList();
+                if (loadedTopics.Any())
+                {
+                    availableTopics = loadedTopics;
+                }
+
+                var loadedCats = allQuestions
+                    .Select(q => q.Category)
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Distinct()
+                    .OrderBy(c => c)
+                    .ToList();
+                if (loadedCats.Any())
+                {
+                    availableCategories = loadedCats;
+                }
             }
         }
         catch (Exception ex)
@@ -909,6 +1051,95 @@
     private void SelectDifficulty(string difficulty)
     {
         activeDifficulty = difficulty;
+        ResetPagination();
+    }
+
+    private void ResetPagination()
+    {
+        currentPage = 1;
+        pageInputString = "1";
+    }
+
+    private void OnPageSizeChanged()
+    {
+        currentPage = 1;
+        pageInputString = "1";
+    }
+
+    private void GoToFirstPage()
+    {
+        SetPage(1);
+    }
+
+    private void GoToPrevPage()
+    {
+        if (currentPage > 1)
+        {
+            SetPage(currentPage - 1);
+        }
+    }
+
+    private void GoToNextPage()
+    {
+        if (currentPage < TotalPages)
+        {
+            SetPage(currentPage + 1);
+        }
+    }
+
+    private void GoToLastPage()
+    {
+        SetPage(TotalPages);
+    }
+
+    private void SetPage(int page)
+    {
+        if (TotalPages < 1)
+        {
+            currentPage = 1;
+            pageInputString = "1";
+            return;
+        }
+
+        int clamped = Math.Clamp(page, 1, TotalPages);
+        currentPage = clamped;
+        pageInputString = clamped.ToString();
+        ScrollToTop();
+    }
+
+    private void ApplyPageInput()
+    {
+        if (int.TryParse(pageInputString, out int p))
+        {
+            SetPage(p);
+        }
+        else
+        {
+            pageInputString = currentPage.ToString();
+        }
+    }
+
+    private void HandlePageInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            ApplyPageInput();
+        }
+    }
+
+    private void ClearSearch()
+    {
+        searchQuery = string.Empty;
+        ResetPagination();
+    }
+
+    private async void ScrollToTop()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("window.scrollTo", new { top = 0, behavior = "smooth" });
+        }
+        catch { }
     }
 
     private int GetCountByDifficulty(string difficulty)

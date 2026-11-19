@@ -429,6 +429,7 @@ namespace AptitudeTest.Infrastructure.Services
                 var catStr = GetVal("category");
                 var subTopicStr = GetVal("subtopic", "topic");
                 var explanation = GetVal("explanation", "solution", "reason", "notes");
+                var qImageUrl = GetVal("imageurl", "image", "questionimage", "diagram");
 
                 // Dynamically read options up to MaxOptionCount
                 var rawOptions = new List<string>();
@@ -568,6 +569,8 @@ namespace AptitudeTest.Infrastructure.Services
 
                 for (int i = 0; i < filledOptions.Count; i++)
                 {
+                    char optLetter = (char)('a' + i);
+                    var optImgVal = GetVal($"option{optLetter}image", $"option{optLetter}_image", $"image{optLetter}");
                     var optId = Guid.NewGuid();
                     optIds.Add(optId);
                     questionOptions.Add(new QuestionOption
@@ -575,7 +578,8 @@ namespace AptitudeTest.Infrastructure.Services
                         Id = optId,
                         QuestionId = qId,
                         OptionText = filledOptions[i],
-                        DisplayOrder = i + 1
+                        DisplayOrder = i + 1,
+                        ImageUrl = string.IsNullOrWhiteSpace(optImgVal) ? null : optImgVal
                     });
                 }
 
@@ -586,6 +590,7 @@ namespace AptitudeTest.Infrastructure.Services
                     SubTopic = string.IsNullOrWhiteSpace(subTopicStr) ? "General" : subTopicStr,
                     Difficulty = difficulty,
                     QuestionText = qText,
+                    ImageUrls = string.IsNullOrWhiteSpace(qImageUrl) ? new List<string>() : new List<string> { qImageUrl.Trim() },
                     CorrectAnswerId = optIds[correctIndex],
                     Explanation = explanation,
                     Status = true,
