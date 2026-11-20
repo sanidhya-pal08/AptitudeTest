@@ -199,7 +199,8 @@ namespace AptitudeTest.API.Controllers
                 var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
                 if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
 
-                var review = await _testService.GetTestReviewAsync(id, Guid.Parse(userIdClaim));
+                bool isAdmin = User.IsInRole("Admin");
+                var review = await _testService.GetTestReviewAsync(id, Guid.Parse(userIdClaim), isAdmin);
                 return Ok(review);
             }
             catch (ArgumentException ex)

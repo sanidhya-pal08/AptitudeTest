@@ -69,6 +69,10 @@ else if (isSubmitted && result != null)
                     <span class="text-slate-500 font-medium">Incorrect Answers</span>
                     <span class="font-bold text-rose-500">@result.IncorrectAnswers</span>
                 </div>
+                <div class="flex justify-between items-center py-3 border-b border-slate-100 bg-slate-50/80 px-3 -mx-3 rounded-xl">
+                    <span class="text-slate-700 font-bold">Final Score</span>
+                    <span class="font-extrabold text-brand text-base">@result.FinalScore.ToString("0.##") / @result.TotalQuestions</span>
+                </div>
                 <div class="flex justify-between items-center py-3 border-b border-slate-100">
                     <span class="text-slate-500 font-medium">Accuracy</span>
                     <span class="font-bold text-brand">@result.Percentage.ToString("0.0")%</span>

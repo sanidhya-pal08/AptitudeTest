@@ -537,7 +537,7 @@
                                             @if (test.IsAttempted)
                                             {
                                                 <span class="font-extrabold text-slate-900 text-sm">
-                                                    @(test.OverallScore ?? 0) / @test.NumberOfQuestions
+                                                    @(test.OverallScore.HasValue ? test.OverallScore.Value.ToString("0.##") : "0") / @test.NumberOfQuestions
                                                     <span class="text-brand font-bold text-xs ml-1">(@(test.PercentageScore.HasValue ? $"{test.PercentageScore.Value:F1}%" : "0%"))</span>
                                                 </span>
                                             }
@@ -871,7 +871,7 @@ else
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-green-50 text-green-600">Easy</span>
                                     }
                                 </td>
-                                <td class="px-6 py-4 text-slate-700 font-semibold">@test.Score / @test.TotalQuestions</td>
+                                <td class="px-6 py-4 text-slate-700 font-semibold">@test.Score.ToString("0.##") / @test.TotalQuestions</td>
                                 <td class="px-6 py-4 text-slate-600">@(test.TimeTaken.HasValue && test.TimeTaken.Value > TimeSpan.Zero ? test.TimeTaken.Value.ToString(@"mm\m\ ss\s") : "--")</td>
                                 <td class="px-6 py-4 text-right">
                                     <button @onclick="() => NavigateToReview(test.TestId)" 

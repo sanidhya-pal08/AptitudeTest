@@ -11,5 +11,6 @@ namespace AptitudeTest.Shared.Interfaces
         Task<QuestionResponseDto?> ToggleQuestionStatusAsync(Guid questionId);
         Task<(bool Success, string Message)> DeleteQuestionAsync(Guid questionId);
         Task<BulkQuestionUploadResultDto> BulkUploadQuestionsAsync(Stream fileStream, string fileName);
+        Task<List<CurriculumCategoryDto>> GetCurriculumAsync();
     }
 }

@@ -158,5 +158,19 @@ namespace AptitudeTest.API.Controllers
             var bytes = System.Text.Encoding.UTF8.GetBytes(csv);
             return File(bytes, "text/csv", "sample_questions.csv");
         }
+
+        [HttpGet("curriculum")]
+        public async Task<IActionResult> GetCurriculum()
+        {
+            try
+            {
+                var curriculum = await _questionService.GetCurriculumAsync();
+                return Ok(curriculum);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = ex.Message });
+            }
+        }
     }
 }

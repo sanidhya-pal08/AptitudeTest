@@ -141,7 +141,7 @@ namespace AptitudeTest.Infrastructure.Services
                     Date = testDate,
                     Topics = topicsDisplay,
                     DominantDifficulty = dominantDiff,
-                    Score = t.OverallScore ?? 0,
+                    Score = t.OverallScore ?? 0m,
                     TotalQuestions = t.NumberOfQuestions,
                     TimeTaken = t.ElapsedTime,
                     TimeLimitMinutes = t.TimeLimitMinutes,

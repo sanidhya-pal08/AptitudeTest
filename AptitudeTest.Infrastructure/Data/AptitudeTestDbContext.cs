@@ -67,6 +67,10 @@ namespace AptitudeTest.Infrastructure.Data
                 .HasDefaultValue(45);
 
             modelBuilder.Entity<Test>()
+                .Property(t => t.OverallScore)
+                .HasColumnType("decimal(18, 2)");
+
+            modelBuilder.Entity<Test>()
                 .Property(t => t.CreatedAt)
                 .HasDefaultValueSql("GETUTCDATE()");
 

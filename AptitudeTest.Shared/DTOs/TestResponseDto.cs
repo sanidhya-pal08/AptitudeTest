@@ -13,7 +13,7 @@ namespace AptitudeTest.Shared.DTOs
         public string Topics { get; set; } = string.Empty;
         public bool NegativeMarkingEnabled { get; set; }
         public decimal? PercentageScore { get; set; }
-        public int? OverallScore { get; set; }
+        public decimal? OverallScore { get; set; }
         public int TimeLimitMinutes { get; set; }
         public DateTime? StartedAt { get; set; }
         public DateTime? DeadlineUtc { get; set; }

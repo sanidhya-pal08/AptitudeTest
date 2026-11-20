@@ -53,7 +53,7 @@ namespace AptitudeTest.Infrastructure.Services
             // Availability sanity check so admin cannot save an impossible configuration
             var availableCount = await _context.Questions
                 .IgnoreQueryFilters()
-                .CountAsync(q => q.Status && request.Topics.Contains(q.SubTopic));
+                .CountAsync(q => q.Status && (request.Topics.Contains(q.SubTopic) || request.Topics.Contains(q.Category)));
 
             if (availableCount == 0)
                 throw new InvalidOperationException("There are zero questions available in the database for the selected topics!");
@@ -137,7 +137,7 @@ namespace AptitudeTest.Infrastructure.Services
                 var allAvailableQuestions = await _context.Questions
                     .IgnoreQueryFilters()
                     .Include(q => q.Options)
-                    .Where(q => q.Status && topics.Contains(q.SubTopic))
+                    .Where(q => q.Status && (topics.Contains(q.SubTopic) || topics.Contains(q.Category)))
                     .ToListAsync();
 
                 var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
@@ -669,14 +669,41 @@ namespace AptitudeTest.Infrastructure.Services
             // Idempotent return: If already completed, gracefully return previously computed results
             if (test.Status == TestStatus.Completed)
             {
+                int correct = 0;
+                int incorrect = 0;
+                if (!string.IsNullOrEmpty(test.CurrentAnswersJson))
+                {
+                    try
+                    {
+                        var savedAnswers = JsonSerializer.Deserialize<Dictionary<Guid, Guid>>(test.CurrentAnswersJson);
+                        if (savedAnswers != null)
+                        {
+                            foreach (var tq in test.AssignedQuestions)
+                            {
+                                if (savedAnswers.TryGetValue(tq.QuestionId, out var selOpt))
+                                {
+                                    if (selOpt == tq.Question.CorrectAnswerId) correct++;
+                                    else incorrect++;
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                else
+                {
+                    correct = (int)Math.Floor(test.OverallScore ?? 0m);
+                }
+
                 var profileExisting = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == candidateUserId);
                 return new TestResultDto
                 {
                     TotalQuestions = test.NumberOfQuestions,
-                    CorrectAnswers = test.OverallScore ?? 0,
-                    FinalScore = test.OverallScore ?? 0,
-                    Percentage = test.PercentageScore ?? 0,
-                    PointsEarned = (test.OverallScore ?? 0) * 1,
+                    CorrectAnswers = correct,
+                    IncorrectAnswers = incorrect,
+                    FinalScore = test.OverallScore ?? 0m,
+                    Percentage = test.PercentageScore ?? 0m,
+                    PointsEarned = correct * 1,
                     NewLevel = profileExisting?.Level.ToString() ?? "Beginner",
                     IsAutoSubmitted = test.IsAutoSubmitted,
                     SubmissionReason = test.SubmissionReason ?? (test.IsAutoSubmitted ? "TimerExpiry" : "Manual"),
@@ -724,7 +751,7 @@ namespace AptitudeTest.Infrastructure.Services
 
             decimal percentage = test.NumberOfQuestions > 0 ? (score / test.NumberOfQuestions) * 100m : 0m;
 
-            test.OverallScore = (int)Math.Round(score);
+            test.OverallScore = score;
             test.PercentageScore = percentage;
             test.ElapsedTime = test.StartedAt.HasValue ? (DateTime.UtcNow - test.StartedAt.Value) : request.TimeTaken;
             test.Status = TestStatus.Completed;
@@ -813,7 +840,7 @@ namespace AptitudeTest.Infrastructure.Services
 
             decimal percentage = test.NumberOfQuestions > 0 ? (score / test.NumberOfQuestions) * 100m : 0m;
 
-            test.OverallScore = (int)Math.Round(score);
+            test.OverallScore = score;
             test.PercentageScore = percentage;
             test.ElapsedTime = TimeSpan.FromMinutes(test.TimeLimitMinutes);
             test.Status = TestStatus.Completed;
@@ -834,14 +861,23 @@ namespace AptitudeTest.Infrastructure.Services
             return true;
         }
 
-        public async Task<TestReviewDto> GetTestReviewAsync(Guid testId, Guid candidateUserId)
+        public async Task<TestReviewDto> GetTestReviewAsync(Guid testId, Guid candidateUserId, bool isAdmin = false)
         {
-            var test = await _context.Tests
+            var query = _context.Tests
                 .Include(t => t.AssignedQuestions)
                     .ThenInclude(tq => tq.Question)
                         .ThenInclude(q => q.Options)
                 .Include(t => t.IntegrityEvents)
-                .FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
+                .AsQueryable();
+
+            if (isAdmin)
+            {
+                query = query.IgnoreQueryFilters();
+            }
+
+            var test = isAdmin
+                ? await query.FirstOrDefaultAsync(t => t.Id == testId)
+                : await query.FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
 
             if (test == null) throw new ArgumentException("Test not found or access denied.");
 
@@ -1171,7 +1207,7 @@ namespace AptitudeTest.Infrastructure.Services
 
             decimal percentage = test.NumberOfQuestions > 0 ? (score / test.NumberOfQuestions) * 100m : 0m;
 
-            test.OverallScore = (int)Math.Round(score);
+            test.OverallScore = score;
             test.PercentageScore = percentage;
             test.ElapsedTime = test.StartedAt.HasValue ? (DateTime.UtcNow - test.StartedAt.Value) : TimeSpan.FromMinutes(test.TimeLimitMinutes);
             test.Status = TestStatus.Completed;

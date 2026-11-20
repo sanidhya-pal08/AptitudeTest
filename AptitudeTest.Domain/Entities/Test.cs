@@ -12,7 +12,7 @@ namespace AptitudeTest.Domain.Entities
         public int NumberOfQuestions { get; set; }
         public TimeSpan? ElapsedTime { get; set; }
         public decimal? PercentageScore { get; set; }
-        public int? OverallScore { get; set; }
+        public decimal? OverallScore { get; set; }
         public TestStatus Status { get; set; }
         public bool NegativeMarkingEnabled { get; set; }
         public DateTime? CompletedAt { get; set; }

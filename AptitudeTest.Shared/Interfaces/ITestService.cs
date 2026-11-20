@@ -15,7 +15,7 @@ namespace AptitudeTest.Shared.Interfaces
         Task SaveProgressAnswerAsync(Guid testId, Guid candidateUserId, SaveAnswerRequestDto request);
         Task ToggleQuestionFlagAsync(Guid testId, Guid candidateUserId, ToggleFlagRequestDto request);
         Task ReorderQuestionsAsync(Guid testId, Guid candidateUserId, ReorderQuestionsRequestDto request);
-        Task<TestReviewDto> GetTestReviewAsync(Guid testId, Guid candidateUserId);
+        Task<TestReviewDto> GetTestReviewAsync(Guid testId, Guid candidateUserId, bool isAdmin = false);
         Task<IntegrityEventResponseDto> ReportIntegrityEventAsync(Guid testId, Guid candidateUserId, ReportIntegrityEventDto request);
     }
 }

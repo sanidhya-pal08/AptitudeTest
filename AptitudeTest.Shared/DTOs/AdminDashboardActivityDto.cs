@@ -40,7 +40,7 @@ namespace AptitudeTest.Shared.DTOs
         public List<string> Topics { get; set; } = new();
         public string Status { get; set; } = "Unattempted"; // "Attempted", "Unattempted", "In Progress", "Disqualified"
         public bool IsAttempted { get; set; }
-        public int? OverallScore { get; set; }
+        public decimal? OverallScore { get; set; }
         public decimal? PercentageScore { get; set; }
         public int NumberOfQuestions { get; set; }
         public int TimeLimitMinutes { get; set; }
@@ -79,7 +79,7 @@ namespace AptitudeTest.Shared.DTOs
         public string Level { get; set; } = "Beginner";
         public string Status { get; set; } = "Assigned";
         public decimal? PercentageScore { get; set; }
-        public int? OverallScore { get; set; }
+        public decimal? OverallScore { get; set; }
         public int NumberOfQuestions { get; set; }
         public DateTime? StartedAt { get; set; }
         public DateTime? CompletedAt { get; set; }

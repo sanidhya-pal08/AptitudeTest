@@ -33,7 +33,7 @@ namespace AptitudeTest.Shared.DTOs
         public DateTime Date { get; set; }
         public string Topics { get; set; } = string.Empty;
         public string DominantDifficulty { get; set; } = string.Empty; // Easy, Medium, Hard
-        public int Score { get; set; }
+        public decimal Score { get; set; }
         public int TotalQuestions { get; set; }
         public TimeSpan? TimeTaken { get; set; }
         public int TimeLimitMinutes { get; set; } = 45;

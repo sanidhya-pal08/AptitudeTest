@@ -701,5 +701,38 @@ namespace AptitudeTest.Infrastructure.Services
             result.Add(sb.ToString().Trim());
             return result;
         }
+
+        public async Task<List<CurriculumCategoryDto>> GetCurriculumAsync()
+        {
+            var raw = await _context.Questions
+                .IgnoreQueryFilters()
+                .Where(q => q.Status && !string.IsNullOrWhiteSpace(q.SubTopic))
+                .Select(q => new
+                {
+                    Category = string.IsNullOrWhiteSpace(q.Category) ? "General Aptitude" : q.Category.Trim(),
+                    SubTopic = q.SubTopic.Trim()
+                })
+                .ToListAsync();
+
+            var result = raw
+                .GroupBy(q => q.Category)
+                .OrderBy(g => g.Key)
+                .Select(g => new CurriculumCategoryDto
+                {
+                    Category = g.Key,
+                    TotalQuestions = g.Count(),
+                    Topics = g.GroupBy(x => x.SubTopic)
+                              .OrderBy(tg => tg.Key)
+                              .Select(tg => new CurriculumTopicSummaryDto
+                              {
+                                  Name = tg.Key,
+                                  QuestionCount = tg.Count()
+                              })
+                              .ToList()
+                })
+                .ToList();
+
+            return result;
+        }
     }
 }
