@@ -43,7 +43,7 @@
     else
     {
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            @foreach (var test in tests)
+            @foreach (var test in pagedTests)
             {
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 hover:shadow-md transition-shadow">
                     <div class="flex justify-between items-start mb-4">
@@ -92,6 +92,74 @@
                 </div>
             }
         </div>
+
+        @if (totalPages > 1)
+        {
+            <!-- Pagination Controls Bar (Order: First, Prev, Input Box, Next, Last) -->
+            <div class="mt-8 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+                <span class="text-xs text-slate-500 font-medium">
+                    Showing <span class="font-bold text-slate-700">@((currentPage - 1) * pageSize + 1)</span> to 
+                    <span class="font-bold text-slate-700">@(Math.Min(currentPage * pageSize, filteredTests.Count))</span> of 
+                    <span class="font-bold text-slate-700">@filteredTests.Count</span> tests
+                </span>
+
+                <div class="flex items-center space-x-1.5 sm:space-x-2">
+                    <!-- 1. First -->
+                    <button type="button"
+                            @onclick="() => SetPage(1)"
+                            disabled="@(currentPage <= 1)"
+                            class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1 @(currentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Go to First Page">
+                        <i class="ph ph-caret-double-left text-xs sm:text-sm"></i>
+                        <span class="hidden sm:inline">First</span>
+                    </button>
+
+                    <!-- 2. Prev -->
+                    <button type="button"
+                            @onclick="() => SetPage(currentPage - 1)"
+                            disabled="@(currentPage <= 1)"
+                            class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1 @(currentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Previous Page">
+                        <i class="ph ph-caret-left text-xs sm:text-sm"></i>
+                        <span class="hidden sm:inline">Prev</span>
+                    </button>
+
+                    <!-- 3. Input Box -->
+                    <div class="flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 rounded-xl border border-slate-200">
+                        <span class="text-xs text-slate-500 font-medium pl-0.5">Page</span>
+                        <input type="number"
+                               min="1"
+                               max="@totalPages"
+                               @bind="pageInputString"
+                               @bind:event="oninput"
+                               @onkeydown="HandlePageInputKeyDown"
+                               @onblur="ApplyPageInput"
+                               class="w-12 sm:w-14 text-center py-0.5 bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-brand shadow-2xs" />
+                        <span class="text-xs text-slate-500 font-medium pr-0.5">of @totalPages</span>
+                    </div>
+
+                    <!-- 4. Next -->
+                    <button type="button"
+                            @onclick="() => SetPage(currentPage + 1)"
+                            disabled="@(currentPage >= totalPages)"
+                            class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1 @(currentPage >= totalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Next Page">
+                        <span class="hidden sm:inline">Next</span>
+                        <i class="ph ph-caret-right text-xs sm:text-sm"></i>
+                    </button>
+
+                    <!-- 5. Last -->
+                    <button type="button"
+                            @onclick="() => SetPage(totalPages)"
+                            disabled="@(currentPage >= totalPages)"
+                            class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all flex items-center space-x-1 @(currentPage >= totalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Go to Last Page">
+                        <span class="hidden sm:inline">Last</span>
+                        <i class="ph ph-caret-double-right text-xs sm:text-sm"></i>
+                    </button>
+                </div>
+            </div>
+        }
     }
 </div>
 
@@ -100,6 +168,48 @@
     private bool isLoading = true;
     private Guid? startingId = null;
     private string? startError = null;
+
+    private int currentPage = 1;
+    private int pageSize = 6;
+    private string pageInputString = "1";
+
+    private List<TestResponseDto> filteredTests => tests ?? new();
+
+    private int totalPages => !filteredTests.Any()
+        ? 1
+        : (int)Math.Ceiling((double)filteredTests.Count / pageSize);
+
+    private List<TestResponseDto> pagedTests => filteredTests
+        .Skip((currentPage - 1) * pageSize)
+        .Take(pageSize)
+        .ToList();
+
+    private void SetPage(int page)
+    {
+        if (page >= 1 && page <= totalPages)
+        {
+            currentPage = page;
+            pageInputString = page.ToString();
+        }
+    }
+
+    private void HandlePageInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") ApplyPageInput();
+    }
+
+    private void ApplyPageInput()
+    {
+        if (int.TryParse(pageInputString, out int p))
+        {
+            p = Math.Clamp(p, 1, totalPages);
+            SetPage(p);
+        }
+        else
+        {
+            pageInputString = currentPage.ToString();
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {

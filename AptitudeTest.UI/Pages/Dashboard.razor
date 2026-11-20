@@ -348,58 +348,61 @@
                         <span class="font-bold text-slate-700">@(Math.Min(rankingsCurrentPage * rankingsPageSize, filteredRankings.Count))</span> of 
                         <span class="font-bold text-slate-700">@filteredRankings.Count</span> candidates
                     </div>
-                    <div class="flex items-center space-x-3">
-                        <!-- Direct Page Jump Input -->
-                        <div class="flex items-center space-x-1.5 text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-                            <span class="font-medium text-slate-500">Page</span>
+                    <!-- Strict Order: First, Prev, Input Box, Next, Last -->
+                    <div class="flex items-center space-x-1.5 sm:space-x-2">
+                        <!-- 1. First -->
+                        <button type="button"
+                                @onclick="() => SetRankingsPage(1)"
+                                disabled="@(rankingsCurrentPage <= 1)"
+                                class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(rankingsCurrentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Go to First Page">
+                            <i class="ph ph-caret-double-left text-xs"></i>
+                            <span class="hidden sm:inline">First</span>
+                        </button>
+
+                        <!-- 2. Prev -->
+                        <button type="button"
+                                @onclick="() => SetRankingsPage(rankingsCurrentPage - 1)"
+                                disabled="@(rankingsCurrentPage <= 1)"
+                                class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(rankingsCurrentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Previous Page">
+                            <i class="ph ph-caret-left text-xs"></i>
+                            <span class="hidden sm:inline">Prev</span>
+                        </button>
+
+                        <!-- 3. Input Box -->
+                        <div class="flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 rounded-xl border border-slate-200">
+                            <span class="text-xs text-slate-500 font-medium pl-0.5">Page</span>
                             <input type="number"
                                    min="1"
                                    max="@rankingsTotalPages"
-                                   value="@rankingsCurrentPage"
-                                   @onchange="OnRankingsPageInputChange"
-                                   class="w-12 h-7 text-center font-bold text-slate-800 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand text-xs shadow-xs"
-                                   title="Enter page number" />
-                            <span class="text-slate-400 font-medium">of @rankingsTotalPages</span>
+                                   @bind="rankingsPageInputString"
+                                   @bind:event="oninput"
+                                   @onkeydown="HandleRankingsPageInputKeyDown"
+                                   @onblur="ApplyRankingsPageInput"
+                                   class="w-12 sm:w-14 text-center py-0.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-brand shadow-2xs" />
+                            <span class="text-xs text-slate-500 font-medium pr-0.5">of @rankingsTotalPages</span>
                         </div>
 
-                        <!-- Navigation Buttons: First, Previous, Next, Last -->
-                        <div class="grid grid-cols-4 gap-1">
-                            <button type="button"
-                                    @onclick="() => SetRankingsPage(1)"
-                                    disabled="@(rankingsCurrentPage == 1)"
-                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                    title="Go to First Page">
-                                <i class="ph ph-caret-double-left text-[11px]"></i>
-                                <span class="hidden sm:inline">First</span>
-                            </button>
+                        <!-- 4. Next -->
+                        <button type="button"
+                                @onclick="() => SetRankingsPage(rankingsCurrentPage + 1)"
+                                disabled="@(rankingsCurrentPage >= rankingsTotalPages)"
+                                class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(rankingsCurrentPage >= rankingsTotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Next Page">
+                            <span class="hidden sm:inline">Next</span>
+                            <i class="ph ph-caret-right text-xs"></i>
+                        </button>
 
-                            <button type="button"
-                                    @onclick="() => SetRankingsPage(rankingsCurrentPage - 1)"
-                                    disabled="@(rankingsCurrentPage == 1)"
-                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                    title="Go to Previous Page">
-                                <i class="ph ph-caret-left text-[11px]"></i>
-                                <span class="hidden sm:inline">Previous</span>
-                            </button>
-
-                            <button type="button"
-                                    @onclick="() => SetRankingsPage(rankingsCurrentPage + 1)"
-                                    disabled="@(rankingsCurrentPage == rankingsTotalPages)"
-                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                    title="Go to Next Page">
-                                <span class="hidden sm:inline">Next</span>
-                                <i class="ph ph-caret-right text-[11px]"></i>
-                            </button>
-
-                            <button type="button"
-                                    @onclick="() => SetRankingsPage(rankingsTotalPages)"
-                                    disabled="@(rankingsCurrentPage == rankingsTotalPages)"
-                                    class="py-1.5 px-2.5 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-1 shadow-xs"
-                                    title="Go to Last Page">
-                                <span class="hidden sm:inline">Last</span>
-                                <i class="ph ph-caret-double-right text-[11px]"></i>
-                            </button>
-                        </div>
+                        <!-- 5. Last -->
+                        <button type="button"
+                                @onclick="() => SetRankingsPage(rankingsTotalPages)"
+                                disabled="@(rankingsCurrentPage >= rankingsTotalPages)"
+                                class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(rankingsCurrentPage >= rankingsTotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Go to Last Page">
+                            <span class="hidden sm:inline">Last</span>
+                            <i class="ph ph-caret-double-right text-xs"></i>
+                        </button>
                     </div>
                 </div>
             }
@@ -905,31 +908,60 @@ else
 
                 @if (historyTotalPages > 1)
                 {
-                    <div class="flex items-center space-x-1.5">
+                    <!-- Strict Order: First, Prev, Input Box, Next, Last -->
+                    <div class="flex items-center space-x-1.5 sm:space-x-2">
+                        <!-- 1. First -->
                         <button type="button"
-                                @onclick="() => GoToHistoryPage(historyCurrentPage - 1)"
-                                disabled="@(historyCurrentPage == 1)"
-                                class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
-                            <i class="ph ph-caret-left text-xs"></i>
-                            <span>Prev</span>
+                                @onclick="() => GoToHistoryPage(1)"
+                                disabled="@(historyCurrentPage <= 1)"
+                                class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(historyCurrentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Go to First Page">
+                            <i class="ph ph-caret-double-left text-xs"></i>
+                            <span class="hidden sm:inline">First</span>
                         </button>
 
-                        @for (int p = 1; p <= historyTotalPages; p++)
-                        {
-                            int pageNum = p;
-                            <button type="button"
-                                    @onclick="() => GoToHistoryPage(pageNum)"
-                                    class="w-8 h-8 text-xs font-bold rounded-lg transition-colors @(pageNum == historyCurrentPage ? "bg-brand text-white shadow-xs" : "border border-slate-200 text-slate-600 hover:bg-slate-50")">
-                                @pageNum
-                            </button>
-                        }
+                        <!-- 2. Prev -->
+                        <button type="button"
+                                @onclick="() => GoToHistoryPage(historyCurrentPage - 1)"
+                                disabled="@(historyCurrentPage <= 1)"
+                                class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(historyCurrentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Previous Page">
+                            <i class="ph ph-caret-left text-xs"></i>
+                            <span class="hidden sm:inline">Prev</span>
+                        </button>
 
+                        <!-- 3. Input Box -->
+                        <div class="flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 rounded-xl border border-slate-200">
+                            <span class="text-xs text-slate-500 font-medium pl-0.5">Page</span>
+                            <input type="number"
+                                   min="1"
+                                   max="@historyTotalPages"
+                                   @bind="historyPageInputString"
+                                   @bind:event="oninput"
+                                   @onkeydown="HandleHistoryPageInputKeyDown"
+                                   @onblur="ApplyHistoryPageInput"
+                                   class="w-12 sm:w-14 text-center py-0.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-brand shadow-2xs" />
+                            <span class="text-xs text-slate-500 font-medium pr-0.5">of @historyTotalPages</span>
+                        </div>
+
+                        <!-- 4. Next -->
                         <button type="button"
                                 @onclick="() => GoToHistoryPage(historyCurrentPage + 1)"
-                                disabled="@(historyCurrentPage == historyTotalPages)"
-                                class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center space-x-1">
-                            <span>Next</span>
+                                disabled="@(historyCurrentPage >= historyTotalPages)"
+                                class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(historyCurrentPage >= historyTotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Next Page">
+                            <span class="hidden sm:inline">Next</span>
                             <i class="ph ph-caret-right text-xs"></i>
+                        </button>
+
+                        <!-- 5. Last -->
+                        <button type="button"
+                                @onclick="() => GoToHistoryPage(historyTotalPages)"
+                                disabled="@(historyCurrentPage >= historyTotalPages)"
+                                class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(historyCurrentPage >= historyTotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                title="Go to Last Page">
+                            <span class="hidden sm:inline">Last</span>
+                            <i class="ph ph-caret-double-right text-xs"></i>
                         </button>
                     </div>
                 }
@@ -998,6 +1030,7 @@ else
     // --- Top Candidates Rankings Pagination ---
     private int rankingsCurrentPage = 1;
     private int rankingsPageSize = 12;
+    private string rankingsPageInputString = "1";
 
     private List<AdminCandidateRankingDto> filteredRankings => (adminData?.TopCandidates ?? new())
         .Where(c => (selectedLevelFilter == "All" || c.Level.Equals(selectedLevelFilter, StringComparison.OrdinalIgnoreCase)) &&
@@ -1023,15 +1056,28 @@ else
         if (page >= 1 && page <= rankingsTotalPages)
         {
             rankingsCurrentPage = page;
+            rankingsPageInputString = page.ToString();
         }
     }
 
-    private void OnRankingsPageInputChange(ChangeEventArgs e)
+    private void HandleRankingsPageInputKeyDown(KeyboardEventArgs e)
     {
-        if (int.TryParse(e.Value?.ToString(), out int p))
+        if (e.Key == "Enter")
+        {
+            ApplyRankingsPageInput();
+        }
+    }
+
+    private void ApplyRankingsPageInput()
+    {
+        if (int.TryParse(rankingsPageInputString, out int p))
         {
             p = Math.Clamp(p, 1, rankingsTotalPages);
-            rankingsCurrentPage = p;
+            SetRankingsPage(p);
+        }
+        else
+        {
+            rankingsPageInputString = rankingsCurrentPage.ToString();
         }
     }
 
@@ -1115,11 +1161,35 @@ else
         .Take(historyPageSize)
         .ToList();
 
+    private string historyPageInputString = "1";
+
     private void GoToHistoryPage(int page)
     {
         if (page >= 1 && page <= historyTotalPages)
         {
             historyCurrentPage = page;
+            historyPageInputString = page.ToString();
+        }
+    }
+
+    private void HandleHistoryPageInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            ApplyHistoryPageInput();
+        }
+    }
+
+    private void ApplyHistoryPageInput()
+    {
+        if (int.TryParse(historyPageInputString, out int p))
+        {
+            p = Math.Clamp(p, 1, historyTotalPages);
+            GoToHistoryPage(p);
+        }
+        else
+        {
+            historyPageInputString = historyCurrentPage.ToString();
         }
     }
 
