@@ -80,7 +80,7 @@ def download_image(img_url, topic_slug):
         
         if not os.path.exists(filepath):
             resp = SESSION.get(full_url, timeout=15)
-            if resp.status_code == 200 and len(resp.content) > 300: # Filter out tiny tracking gifs
+            if resp.status_code == 200 and len(resp.content) > 50: # Filter out tiny tracking gifs (allow compact diagrams >= 50 bytes)
                 with open(filepath, "wb") as f:
                     f.write(resp.content)
             else:
@@ -137,7 +137,7 @@ def scrape_container(cont, slug, direction_text="", direction_img=None, category
     for letter in ['A', 'B', 'C', 'D', 'E']:
         opt_div = cont.find(id=lambda x: x and f'tdOptionDt_{letter}_' in x)
         if opt_div:
-            opt_text, opt_img = clean_html_content(opt_div, slug)
+            opt_text, opt_img = clean_html_content(opt_div, f"{slug}_opt")
             if not opt_text and opt_img:
                 opt_text = f"Figure ({letter})"
             if opt_text:
@@ -300,8 +300,9 @@ def scrape_nv_topic(category_name, subtopic_name, base_url, max_pages=4):
                     dedup_key = (q["QuestionText"], q["ImageUrl"], q.get("OptionAImage", ""))
                     if has_any_image and dedup_key not in seen_keys:
                         seen_keys.add(dedup_key)
-                        q_num = len(questions) + 1
-                        q["QuestionText"] = f"{q['QuestionText']} (Problem {q_num})"
+                        if subtopic_name != "Venn Diagrams":
+                            q_num = len(questions) + 1
+                            q["QuestionText"] = f"{q['QuestionText']} (Problem {q_num})"
                         questions.append(q)
                         
             time.sleep(0.2)
@@ -423,8 +424,18 @@ def auto_upload_to_api(xlsx_path):
         print(f"Auto-upload exception: {e}")
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="IndiaBIX Diagram Extractor")
+    parser.add_argument("--subtopic", type=str, default="", help="Extract only a specific subtopic (e.g. 'Venn Diagrams')")
+    parser.add_argument("--only-venn", action="store_true", help="Extract only Venn Diagrams")
+    args, _ = parser.parse_known_args()
+
+    target_subtopic = "Venn Diagrams" if args.only_venn else args.subtopic.strip()
+
     print("=" * 70)
     print("  EduAptitude - IndiaBIX Diagram & Chart Extractor v2")
+    if target_subtopic:
+        print(f"  Target Filter: '{target_subtopic}'")
     print("=" * 70)
     
     all_questions = []
@@ -454,9 +465,11 @@ def main():
         ]),
     ]
     
-    for cat, sub, urls in di_configs:
-        qs = scrape_di_topic(cat, sub, urls, max_charts=5)
-        all_questions.extend(qs)
+    if not target_subtopic or any(target_subtopic.lower() in cfg[1].lower() for cfg in di_configs):
+        for cat, sub, urls in di_configs:
+            if not target_subtopic or target_subtopic.lower() in sub.lower():
+                qs = scrape_di_topic(cat, sub, urls, max_charts=5)
+                all_questions.extend(qs)
         
     # 2. NON-VERBAL REASONING (Figure & Diagram Questions)
     nv_configs = [
@@ -469,12 +482,13 @@ def main():
         ("Logical Reasoning", "Figure Series", "https://www.indiabix.com/non-verbal-reasoning/series/", 4),
         ("Logical Reasoning", "Figure Analogy", "https://www.indiabix.com/non-verbal-reasoning/analogy/", 4),
         ("Logical Reasoning", "Rule Detection", "https://www.indiabix.com/non-verbal-reasoning/rule-detection/", 3),
-        ("Logical Reasoning", "Venn Diagrams", "https://www.indiabix.com/verbal-reasoning/venn-diagrams/", 4),
+        ("Logical Reasoning", "Venn Diagrams", "https://www.indiabix.com/verbal-reasoning/venn-diagrams/", 10),
     ]
     
     for cat, sub, url, max_p in nv_configs:
-        qs = scrape_nv_topic(cat, sub, url, max_pages=max_p)
-        all_questions.extend(qs)
+        if not target_subtopic or target_subtopic.lower() in sub.lower():
+            qs = scrape_nv_topic(cat, sub, url, max_pages=max_p)
+            all_questions.extend(qs)
         
     print("\n" + "=" * 70)
     print(f"Total Diagram Questions Extracted: {len(all_questions)}")
@@ -486,8 +500,9 @@ def main():
     ensure_dir(out_dir)
     
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    csv_path = os.path.join(out_dir, f"IndiaBIX_Diagrams_{ts}.csv")
-    xlsx_path = os.path.join(out_dir, f"IndiaBIX_Diagrams_{ts}.xlsx")
+    prefix = f"IndiaBIX_{target_subtopic.replace(' ', '_')}" if target_subtopic else "IndiaBIX_Diagrams"
+    csv_path = os.path.join(out_dir, f"{prefix}_{ts}.csv")
+    xlsx_path = os.path.join(out_dir, f"{prefix}_{ts}.xlsx")
     
     export_to_csv(all_questions, csv_path)
     export_to_excel(all_questions, xlsx_path)
