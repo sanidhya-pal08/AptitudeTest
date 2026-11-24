@@ -263,11 +263,11 @@
                                 </div>
                                 @if (hasOptImg)
                                 {
-                                    <div class="pl-10">
+                                    <div class="pl-0 sm:pl-10">
                                         <img src="@resolvedOptImg"
                                              alt="Option @letter Diagram"
                                              @onclick='() => OpenLightbox(resolvedOptImg, $"Option {letter}")'
-                                             class="max-h-28 object-contain rounded-lg border border-slate-200 bg-white p-1 cursor-pointer hover:ring-2 hover:ring-brand transition-all" />
+                                             class="max-h-28 min-h-[44px] flex-shrink-0 object-contain rounded-lg border border-slate-200 bg-white p-1 cursor-pointer hover:ring-2 hover:ring-brand transition-all" />
                                     </div>
                                 }
                             </div>
