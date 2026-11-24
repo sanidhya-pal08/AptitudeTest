@@ -262,8 +262,8 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<string>("OptionOrdersJson")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int?>("OverallScore")
-                        .HasColumnType("int");
+                    b.Property<decimal?>("OverallScore")
+                        .HasColumnType("decimal(18, 2)");
 
                     b.Property<Guid>("OwnerUserId")
                         .HasColumnType("uniqueidentifier");
