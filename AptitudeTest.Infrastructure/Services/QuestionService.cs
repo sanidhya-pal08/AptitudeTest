@@ -41,6 +41,105 @@ namespace AptitudeTest.Infrastructure.Services
             return _mapper.Map<IEnumerable<QuestionResponseDto>>(questions);
         }
 
+        public async Task<PagedQuestionsResponseDto> GetQuestionsPagedAsync(
+            bool includeSoftDeleted,
+            string difficulty,
+            string? category,
+            string? subTopic,
+            string? statusFilter,
+            string? search,
+            int page,
+            int pageSize)
+        {
+            var safePageSize = Math.Clamp(pageSize, 1, 100);
+            var baseQuery = _context.Questions.AsNoTracking().AsQueryable();
+            if (!includeSoftDeleted)
+            {
+                baseQuery = baseQuery.Where(q => q.Status);
+            }
+
+            var difficultyCounts = await baseQuery
+                .GroupBy(q => q.Difficulty)
+                .Select(g => new { Difficulty = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            int easyCount = difficultyCounts.FirstOrDefault(x => x.Difficulty == Difficulty.Easy)?.Count ?? 0;
+            int mediumCount = difficultyCounts.FirstOrDefault(x => x.Difficulty == Difficulty.Medium)?.Count ?? 0;
+            int hardCount = difficultyCounts.FirstOrDefault(x => x.Difficulty == Difficulty.Hard)?.Count ?? 0;
+
+            var categories = await baseQuery
+                .Select(q => q.Category)
+                .Where(c => !string.IsNullOrEmpty(c))
+                .Distinct()
+                .OrderBy(c => c)
+                .ToListAsync();
+
+            var topics = await baseQuery
+                .Select(q => q.SubTopic)
+                .Where(t => !string.IsNullOrEmpty(t))
+                .Distinct()
+                .OrderBy(t => t)
+                .ToListAsync();
+
+            Difficulty targetDiff = Enum.TryParse<Difficulty>(difficulty, true, out var parsedDiff)
+                ? parsedDiff
+                : Difficulty.Easy;
+
+            var filteredQuery = baseQuery.Where(q => q.Difficulty == targetDiff);
+
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                filteredQuery = filteredQuery.Where(q => q.Category == category);
+            }
+
+            if (!string.IsNullOrWhiteSpace(subTopic))
+            {
+                filteredQuery = filteredQuery.Where(q => q.SubTopic == subTopic);
+            }
+
+            if (includeSoftDeleted)
+            {
+                if (string.Equals(statusFilter, "Active", StringComparison.OrdinalIgnoreCase))
+                    filteredQuery = filteredQuery.Where(q => q.Status);
+                else if (string.Equals(statusFilter, "SoftDeleted", StringComparison.OrdinalIgnoreCase))
+                    filteredQuery = filteredQuery.Where(q => !q.Status);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                filteredQuery = filteredQuery.Where(q =>
+                    q.QuestionText.Contains(term) ||
+                    q.SubTopic.Contains(term) ||
+                    q.Category.Contains(term) ||
+                    q.Options.Any(o => o.OptionText.Contains(term)));
+            }
+
+            int totalCount = await filteredQuery.CountAsync();
+            int totalPages = Math.Max(1, (int)Math.Ceiling((double)totalCount / safePageSize));
+            int safePage = Math.Clamp(page, 1, totalPages);
+
+            var pagedEntities = await filteredQuery
+                .OrderBy(q => q.Category)
+                .ThenBy(q => q.SubTopic)
+                .ThenBy(q => q.Id)
+                .Skip((safePage - 1) * safePageSize)
+                .Take(safePageSize)
+                .Include(q => q.Options.OrderBy(o => o.DisplayOrder))
+                .ToListAsync();
+
+            return new PagedQuestionsResponseDto
+            {
+                Items = _mapper.Map<List<QuestionResponseDto>>(pagedEntities),
+                TotalCount = totalCount,
+                EasyCount = easyCount,
+                MediumCount = mediumCount,
+                HardCount = hardCount,
+                AvailableCategories = categories,
+                AvailableTopics = topics
+            };
+        }
+
         public async Task<QuestionResponseDto?> GetQuestionByIdAsync(Guid questionId)
         {
             var question = await _context.Questions

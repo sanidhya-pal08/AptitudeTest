@@ -46,6 +46,24 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
+        [HttpGet("users/paged")]
+        public async Task<IActionResult> GetUsersPaged(
+            [FromQuery] string role = "Admin",
+            [FromQuery] string? search = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10)
+        {
+            try
+            {
+                var paged = await _adminService.GetUsersPagedAsync(role, search, page, pageSize);
+                return Ok(paged);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = "An error occurred fetching users: " + ex.Message });
+            }
+        }
+
         [HttpGet("dashboard-activity")]
         public async Task<IActionResult> GetDashboardActivity()
         {
@@ -57,6 +75,24 @@ namespace AptitudeTest.API.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, new { Error = "An error occurred fetching dashboard activity: " + ex.Message });
+            }
+        }
+
+        [HttpGet("candidates/{candidateUserId:guid}/tests")]
+        public async Task<IActionResult> GetCandidateTestHistoryPaged(
+            Guid candidateUserId,
+            [FromQuery] string filter = "All",
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 5)
+        {
+            try
+            {
+                var paged = await _adminService.GetCandidateTestHistoryPagedAsync(candidateUserId, filter, page, pageSize);
+                return Ok(paged);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = "An error occurred fetching candidate test history: " + ex.Message });
             }
         }
     }

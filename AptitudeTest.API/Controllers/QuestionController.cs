@@ -32,6 +32,36 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetPagedQuestions(
+            [FromQuery] string difficulty = "Easy",
+            [FromQuery] string? category = null,
+            [FromQuery] string? subTopic = null,
+            [FromQuery] string? statusFilter = "All",
+            [FromQuery] string? search = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10)
+        {
+            try
+            {
+                bool isAdmin = User.IsInRole("Admin");
+                var result = await _questionService.GetQuestionsPagedAsync(
+                    isAdmin,
+                    difficulty,
+                    category,
+                    subTopic,
+                    statusFilter,
+                    search,
+                    page,
+                    pageSize);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Error = ex.Message });
+            }
+        }
+
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetQuestionById(Guid id)
         {

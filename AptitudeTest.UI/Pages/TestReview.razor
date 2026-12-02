@@ -112,6 +112,17 @@ else if (review != null && currentQuestion != null)
                 <div id="reviewScrollContainer" class="flex-1 overflow-y-auto p-8">
                     <div class="w-full max-w-4xl mx-auto space-y-6">
 
+                        @if (review.AnswersNotRecorded)
+                        {
+                            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start space-x-3 text-amber-900 text-xs sm:text-sm">
+                                <i class="ph-fill ph-info text-amber-600 text-lg flex-shrink-0 mt-0.5"></i>
+                                <div>
+                                    <span class="font-bold">Legacy Assessment Notice:</span>
+                                    Per-question answer selections were not saved for this older test attempt, so individual questions appear as Unanswered while your final score (@review.FinalScore.ToString("0.##") / @review.TotalQuestions) and official answer keys remain available below.
+                                </div>
+                            </div>
+                        }
+
                         <!-- Integrity & Proctoring Audit Summary -->
                         @if (review.EnableIntegrityChecks || review.IntegrityEvents.Any())
                         {

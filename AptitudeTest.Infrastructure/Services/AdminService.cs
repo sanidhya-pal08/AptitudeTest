@@ -103,235 +103,314 @@ namespace AptitudeTest.Infrastructure.Services
             return result;
         }
 
-        public async Task<AdminDashboardActivityDto> GetDashboardActivityAsync()
+        public async Task<PagedUsersResponseDto> GetUsersPagedAsync(
+            string role,
+            string? search,
+            int page,
+            int pageSize)
         {
-            var tests = await _context.Tests
-                .IgnoreQueryFilters()
-                .Include(t => t.Owner)
-                    .ThenInclude(p => p.User)
+            if (page < 1) page = 1;
+            if (pageSize < 1) pageSize = 10;
+
+            var adminRole = await _context.Roles
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Name == "Admin");
+
+            var adminRoleId = adminRole?.Id;
+
+            var adminUserIdsQuery = _context.UserRoles
+                .AsNoTracking()
+                .Where(ur => adminRoleId != null && ur.RoleId == adminRoleId.Value)
+                .Select(ur => ur.UserId);
+
+            var baseUsers = _context.Users
+                .AsNoTracking()
+                .IgnoreQueryFilters();
+
+            var totalCount = await baseUsers.CountAsync();
+            var adminCount = await baseUsers.CountAsync(u => adminUserIdsQuery.Contains(u.Id));
+            var candidateCount = totalCount - adminCount;
+
+            bool isAdminRole = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase);
+
+            var query = isAdminRole
+                ? baseUsers.Where(u => adminUserIdsQuery.Contains(u.Id))
+                : baseUsers.Where(u => !adminUserIdsQuery.Contains(u.Id));
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                query = query.Where(u => u.Email != null && u.Email.Contains(term));
+            }
+
+            var filteredCount = await query.CountAsync();
+
+            var items = await query
+                .OrderBy(u => u.Email)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(u => new UserSummaryDto
+                {
+                    UserId = u.Id,
+                    Email = u.Email ?? string.Empty,
+                    Role = isAdminRole ? "Admin" : "Candidate",
+                    TenantId = string.IsNullOrEmpty(u.TenantId) ? "DefaultTenant" : u.TenantId
+                })
                 .ToListAsync();
 
+            return new PagedUsersResponseDto
+            {
+                Items = items,
+                FilteredCount = filteredCount,
+                AdminCount = adminCount,
+                CandidateCount = candidateCount
+            };
+        }
+
+        private static string ParseTopicsTitle(string? topicsJson)
+        {
+            if (string.IsNullOrWhiteSpace(topicsJson)) return "General Aptitude Assessment";
+            try
+            {
+                var list = JsonSerializer.Deserialize<List<string>>(topicsJson);
+                if (list != null && list.Any())
+                {
+                    return string.Join(", ", list);
+                }
+            }
+            catch { }
+            return topicsJson;
+        }
+
+        private static List<string> ParseTopicsList(string? topicsJson)
+        {
+            if (string.IsNullOrWhiteSpace(topicsJson)) return new List<string> { "General Aptitude" };
+            try
+            {
+                var list = JsonSerializer.Deserialize<List<string>>(topicsJson);
+                if (list != null && list.Any()) return list;
+            }
+            catch { }
+            return new List<string> { topicsJson };
+        }
+
+        private static bool IsTestAttempted(TestStatus status, bool integrityDisqualified, decimal? percentageScore) =>
+            status == TestStatus.Completed || integrityDisqualified || percentageScore.HasValue;
+
+        public async Task<AdminDashboardActivityDto> GetDashboardActivityAsync()
+        {
             var result = new AdminDashboardActivityDto();
 
-            string ParseTopicsTitle(string? topicsJson)
-            {
-                if (string.IsNullOrWhiteSpace(topicsJson)) return "General Aptitude Assessment";
-                try
+            var testSummaries = await _context.Tests
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Select(t => new
                 {
-                    var list = JsonSerializer.Deserialize<List<string>>(topicsJson);
-                    if (list != null && list.Any())
-                    {
-                        return string.Join(", ", list);
-                    }
-                }
-                catch { }
-                return topicsJson;
-            }
+                    t.UserId,
+                    t.Status,
+                    t.IntegrityDisqualified,
+                    t.PercentageScore
+                })
+                .ToListAsync();
 
-            List<string> ParseTopicsList(string? topicsJson)
-            {
-                if (string.IsNullOrWhiteSpace(topicsJson)) return new List<string> { "General Aptitude" };
-                try
-                {
-                    var list = JsonSerializer.Deserialize<List<string>>(topicsJson);
-                    if (list != null && list.Any()) return list;
-                }
-                catch { }
-                return new List<string> { topicsJson };
-            }
-
-            AdminTestCandidateDto MapCandidate(Test t)
-            {
-                return new AdminTestCandidateDto
-                {
-                    TestId = t.Id,
-                    CandidateUserId = t.UserId,
-                    DisplayName = GetDisplayName(t.Owner?.User),
-                    Email = t.Owner?.User?.Email ?? t.Owner?.User?.UserName ?? "candidate@test.com",
-                    Level = t.Owner?.Level.ToString() ?? "Beginner",
-                    Status = t.Status.ToString(),
-                    PercentageScore = t.PercentageScore,
-                    OverallScore = t.OverallScore,
-                    NumberOfQuestions = t.NumberOfQuestions,
-                    StartedAt = t.StartedAt,
-                    CompletedAt = t.CompletedAt,
-                    ElapsedTime = t.ElapsedTime,
-                    WarningCount = t.WarningCount,
-                    IntegrityDisqualified = t.IntegrityDisqualified,
-                    SubmissionReason = t.SubmissionReason ?? "Manual"
-                };
-            }
-
-            // 1. Separate into Attended vs Unattended
-            // Attended tests: candidate has finished or submitted (or has score)
-            var attendedList = tests
-                .Where(t => t.Status == TestStatus.Completed || t.IntegrityDisqualified || t.PercentageScore != null)
+            var attendedSummaries = testSummaries
+                .Where(t => IsTestAttempted(t.Status, t.IntegrityDisqualified, t.PercentageScore))
                 .ToList();
 
-            // Unattended tests: candidate was assigned or started and hasn't finished
-            var unattendedList = tests
-                .Where(t => t.Status == TestStatus.Assigned || (t.Status == TestStatus.InProgress && t.PercentageScore == null))
-                .ToList();
+            var unattendedCount = testSummaries.Count - attendedSummaries.Count;
+            result.TotalAttendedCandidates = attendedSummaries.Count;
+            result.TotalUnattendedCandidates = unattendedCount;
 
-            // Group by test template / configuration: Topics, NumberOfQuestions, TimeLimitMinutes, NegativeMarking
-            var attendedGroups = attendedList
-                .GroupBy(t => new
-                {
-                    Topics = t.TopicsIncluded ?? "",
-                    t.NumberOfQuestions,
-                    t.TimeLimitMinutes,
-                    t.NegativeMarkingEnabled
-                });
-
-            foreach (var grp in attendedGroups)
+            if (attendedSummaries.Any(t => t.PercentageScore.HasValue))
             {
-                var first = grp.First();
-                var topics = ParseTopicsList(first.TopicsIncluded);
-                var title = ParseTopicsTitle(first.TopicsIncluded);
-
-                // SORTED ACCORDING TO SCORE (highest first):
-                var candidatesSorted = grp
-                    .Select(MapCandidate)
-                    .OrderByDescending(c => c.PercentageScore ?? -1)
-                    .ThenByDescending(c => c.OverallScore ?? -1)
-                    .ToList();
-
-                var avg = grp.Where(t => t.PercentageScore.HasValue).Select(t => t.PercentageScore!.Value).DefaultIfEmpty(0).Average();
-
-                result.AttendedTests.Add(new AdminTestGroupDto
-                {
-                    GroupKey = $"{first.TopicsIncluded}_{first.NumberOfQuestions}_{first.TimeLimitMinutes}",
-                    Title = title,
-                    Topics = topics,
-                    NumberOfQuestions = first.NumberOfQuestions,
-                    TimeLimitMinutes = first.TimeLimitMinutes,
-                    NegativeMarkingEnabled = first.NegativeMarkingEnabled,
-                    DifficultyDistribution = first.DifficultyDistribution ?? "",
-                    CandidateCount = candidatesSorted.Count,
-                    AverageScore = Math.Round(avg, 1),
-                    CreatedAt = grp.Max(t => t.CompletedAt ?? t.StartedAt ?? (t.CreatedAt != default ? t.CreatedAt : DateTime.UtcNow)),
-                    Candidates = candidatesSorted
-                });
+                result.OverallAverageScore = Math.Round(
+                    attendedSummaries.Where(t => t.PercentageScore.HasValue).Average(t => t.PercentageScore!.Value), 1);
             }
 
-            var unattendedGroups = unattendedList
-                .GroupBy(t => new
-                {
-                    Topics = t.TopicsIncluded ?? "",
-                    t.NumberOfQuestions,
-                    t.TimeLimitMinutes,
-                    t.NegativeMarkingEnabled
-                });
-
-            var rng = new Random();
-
-            foreach (var grp in unattendedGroups)
-            {
-                var first = grp.First();
-                var topics = ParseTopicsList(first.TopicsIncluded);
-                var title = ParseTopicsTitle(first.TopicsIncluded);
-
-                // RANDOM ORDER (as requested for unattended):
-                var candidatesRandom = grp
-                    .Select(MapCandidate)
-                    .OrderBy(_ => rng.Next())
-                    .ToList();
-
-                result.UnattendedTests.Add(new AdminTestGroupDto
-                {
-                    GroupKey = $"{first.TopicsIncluded}_{first.NumberOfQuestions}_{first.TimeLimitMinutes}",
-                    Title = title,
-                    Topics = topics,
-                    NumberOfQuestions = first.NumberOfQuestions,
-                    TimeLimitMinutes = first.TimeLimitMinutes,
-                    NegativeMarkingEnabled = first.NegativeMarkingEnabled,
-                    DifficultyDistribution = first.DifficultyDistribution ?? "",
-                    CandidateCount = candidatesRandom.Count,
-                    CreatedAt = grp.Max(t => t.CreatedAt != default ? t.CreatedAt : (t.StartedAt ?? DateTime.UtcNow)),
-                    Candidates = candidatesRandom
-                });
-            }
-
-            // Sort unattended test cards according to date created (latest first) as explicitly requested
-            result.UnattendedTests = result.UnattendedTests.OrderByDescending(t => t.CreatedAt).ToList();
-            result.AttendedTests = result.AttendedTests.OrderByDescending(t => t.CreatedAt).ToList();
-
-            result.TotalAttendedCandidates = attendedList.Count;
-            result.TotalUnattendedCandidates = unattendedList.Count;
-            if (attendedList.Any(t => t.PercentageScore.HasValue))
-            {
-                result.OverallAverageScore = Math.Round(attendedList.Where(t => t.PercentageScore.HasValue).Average(t => t.PercentageScore!.Value), 1);
-            }
-
-            // 3. Top Candidates Ranking by Points
             var topProfiles = await _context.CandidateProfiles
                 .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Include(p => p.User)
-                .Include(p => p.Tests)
                 .OrderByDescending(p => p.Points)
                 .ThenByDescending(p => p.Accuracy)
                 .Take(100)
                 .ToListAsync();
 
-            // Include unstarted TestConfigurations (lazy configs not yet generated into Tests)
-            var unstartedConfigs = await _context.TestConfigurations
-                .IgnoreQueryFilters()
-                .Where(tc => tc.GeneratedTestId == null)
-                .ToListAsync();
-
-            var configsByCandidate = unstartedConfigs
-                .GroupBy(tc => tc.CandidateUserId)
+            var testsByCandidate = testSummaries
+                .GroupBy(t => t.UserId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
+            var unstartedConfigsByCandidate = await _context.TestConfigurations
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(tc => tc.GeneratedTestId == null)
+                .GroupBy(tc => tc.CandidateUserId)
+                .Select(g => new { CandidateUserId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.CandidateUserId, x => x.Count);
+
             result.TotalCandidates = topProfiles.Count;
-            result.ActiveCandidates = topProfiles.Count(p => p.Tests.Any(t => t.Status == TestStatus.Completed || t.PercentageScore.HasValue));
             result.TotalPointsAwarded = topProfiles.Sum(p => p.Points);
 
-            int currentRank = 1;
             result.TopCandidates = topProfiles.Select(p =>
             {
-                var completed = p.Tests
-                    .Where(t => t.Status == TestStatus.Completed || t.IntegrityDisqualified || t.PercentageScore.HasValue)
+                var candTests = testsByCandidate.TryGetValue(p.UserId, out var list) ? list : new();
+                var completed = candTests
+                    .Where(t => IsTestAttempted(t.Status, t.IntegrityDisqualified, t.PercentageScore))
                     .ToList();
+
+                int pendingConfigCount = unstartedConfigsByCandidate.TryGetValue(p.UserId, out var cfgCount) ? cfgCount : 0;
+                int attemptedCount = completed.Count;
+                int unattemptedCount = (candTests.Count - attemptedCount) + pendingConfigCount;
 
                 var avg = completed.Any(t => t.PercentageScore.HasValue)
                     ? Math.Round(completed.Where(t => t.PercentageScore.HasValue).Average(t => t.PercentageScore!.Value), 1)
                     : (decimal?)null;
 
-                var candidateTests = p.Tests
-                    .Select(t =>
-                    {
-                        bool isAttempted = t.Status == TestStatus.Completed || t.IntegrityDisqualified || t.PercentageScore.HasValue;
-                        string status = isAttempted 
-                            ? (t.IntegrityDisqualified ? "Disqualified" : "Attempted")
-                            : (t.Status == TestStatus.InProgress ? "In Progress" : "Unattempted");
+                var computedAccuracy = avg ?? Math.Round(p.Accuracy, 1);
 
-                        return new CandidateTestRecordDto
-                        {
-                            TestId = t.Id,
-                            Title = ParseTopicsTitle(t.TopicsIncluded),
-                            Topics = ParseTopicsList(t.TopicsIncluded),
-                            Status = status,
-                            IsAttempted = isAttempted,
-                            OverallScore = t.OverallScore,
-                            PercentageScore = t.PercentageScore.HasValue ? Math.Round(t.PercentageScore.Value, 1) : null,
-                            NumberOfQuestions = t.NumberOfQuestions,
-                            TimeLimitMinutes = t.TimeLimitMinutes,
-                            ElapsedTime = t.ElapsedTime,
-                            StartedAt = t.StartedAt,
-                            CompletedAt = t.CompletedAt,
-                            CreatedAt = t.CreatedAt != default ? t.CreatedAt : (t.StartedAt ?? DateTime.UtcNow),
-                            NegativeMarkingEnabled = t.NegativeMarkingEnabled,
-                            WarningCount = t.WarningCount,
-                            IntegrityDisqualified = t.IntegrityDisqualified,
-                            SubmissionReason = t.SubmissionReason ?? "Manual"
-                        };
-                    })
-                    .ToList();
-
-                if (configsByCandidate.TryGetValue(p.UserId, out var pendingConfigs))
+                return new AdminCandidateRankingDto
                 {
-                    candidateTests.AddRange(pendingConfigs.Select(tc => new CandidateTestRecordDto
+                    UserId = p.UserId,
+                    DisplayName = GetDisplayName(p.User),
+                    Email = p.User?.Email ?? p.User?.UserName ?? "candidate@test.com",
+                    Level = p.Level.ToString(),
+                    Points = p.Points,
+                    Accuracy = computedAccuracy,
+                    TestsCompleted = attemptedCount,
+                    TestsAssigned = attemptedCount + unattemptedCount,
+                    AttemptedCount = attemptedCount,
+                    UnattemptedCount = unattemptedCount,
+                    AverageScore = avg,
+                    Tests = new List<CandidateTestRecordDto>()
+                };
+            })
+            .OrderByDescending(c => c.Points)
+            .ThenByDescending(c => c.Accuracy)
+            .ThenByDescending(c => c.TestsCompleted)
+            .ToList();
+
+            result.ActiveCandidates = result.TopCandidates.Count(c => c.TestsCompleted > 0);
+
+            int currentRank = 1;
+            foreach (var candidate in result.TopCandidates)
+            {
+                candidate.Rank = currentRank++;
+            }
+
+            return result;
+        }
+
+        public async Task<PagedCandidateTestHistoryDto> GetCandidateTestHistoryPagedAsync(
+            Guid candidateUserId,
+            string filter,
+            int page,
+            int pageSize)
+        {
+            var safePageSize = Math.Clamp(pageSize, 1, 50);
+
+            var testKeys = await _context.Tests
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(t => t.UserId == candidateUserId)
+                .Select(t => new
+                {
+                    t.Id,
+                    IsAttempted = t.Status == TestStatus.Completed || t.IntegrityDisqualified || t.PercentageScore.HasValue,
+                    SortDate = t.CompletedAt ?? t.StartedAt ?? t.CreatedAt
+                })
+                .ToListAsync();
+
+            var configKeys = await _context.TestConfigurations
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(tc => tc.CandidateUserId == candidateUserId && tc.GeneratedTestId == null)
+                .Select(tc => new
+                {
+                    tc.Id,
+                    IsAttempted = false,
+                    SortDate = tc.CreatedAt
+                })
+                .ToListAsync();
+
+            var combinedKeys = testKeys
+                .Select(x => new { x.Id, IsConfig = false, x.IsAttempted, SortDate = x.SortDate == default ? DateTime.UtcNow : x.SortDate })
+                .Concat(configKeys.Select(x => new { x.Id, IsConfig = true, x.IsAttempted, SortDate = x.SortDate == default ? DateTime.UtcNow : x.SortDate }))
+                .OrderByDescending(x => x.SortDate)
+                .ToList();
+
+            int allCount = combinedKeys.Count;
+            int attemptedCount = combinedKeys.Count(x => x.IsAttempted);
+            int unattemptedCount = allCount - attemptedCount;
+
+            var filteredKeys = filter switch
+            {
+                "Attempted" => combinedKeys.Where(x => x.IsAttempted).ToList(),
+                "Unattempted" => combinedKeys.Where(x => !x.IsAttempted).ToList(),
+                _ => combinedKeys
+            };
+
+            int filteredCount = filteredKeys.Count;
+            int totalPages = Math.Max(1, (int)Math.Ceiling((double)filteredCount / safePageSize));
+            int safePage = Math.Clamp(page, 1, totalPages);
+
+            var pageSlice = filteredKeys
+                .Skip((safePage - 1) * safePageSize)
+                .Take(safePageSize)
+                .ToList();
+
+            var testIds = pageSlice.Where(x => !x.IsConfig).Select(x => x.Id).ToList();
+            var configIds = pageSlice.Where(x => x.IsConfig).Select(x => x.Id).ToList();
+
+            var testsById = testIds.Any()
+                ? await _context.Tests
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(t => testIds.Contains(t.Id))
+                    .ToDictionaryAsync(t => t.Id)
+                : new Dictionary<Guid, Test>();
+
+            var configsById = configIds.Any()
+                ? await _context.TestConfigurations
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(tc => configIds.Contains(tc.Id))
+                    .ToDictionaryAsync(tc => tc.Id)
+                : new Dictionary<Guid, TestConfiguration>();
+
+            var items = new List<CandidateTestRecordDto>(pageSlice.Count);
+            foreach (var entry in pageSlice)
+            {
+                if (!entry.IsConfig && testsById.TryGetValue(entry.Id, out var t))
+                {
+                    bool isAttempted = IsTestAttempted(t.Status, t.IntegrityDisqualified, t.PercentageScore);
+                    string status = isAttempted
+                        ? (t.IntegrityDisqualified ? "Disqualified" : "Attempted")
+                        : (t.Status == TestStatus.InProgress ? "In Progress" : "Unattempted");
+
+                    items.Add(new CandidateTestRecordDto
+                    {
+                        TestId = t.Id,
+                        Title = ParseTopicsTitle(t.TopicsIncluded),
+                        Topics = ParseTopicsList(t.TopicsIncluded),
+                        Status = status,
+                        IsAttempted = isAttempted,
+                        OverallScore = t.OverallScore,
+                        PercentageScore = t.PercentageScore.HasValue ? Math.Round(t.PercentageScore.Value, 1) : null,
+                        NumberOfQuestions = t.NumberOfQuestions,
+                        TimeLimitMinutes = t.TimeLimitMinutes,
+                        ElapsedTime = t.ElapsedTime,
+                        StartedAt = t.StartedAt,
+                        CompletedAt = t.CompletedAt,
+                        CreatedAt = t.CreatedAt != default ? t.CreatedAt : (t.StartedAt ?? DateTime.UtcNow),
+                        NegativeMarkingEnabled = t.NegativeMarkingEnabled,
+                        WarningCount = t.WarningCount,
+                        IntegrityDisqualified = t.IntegrityDisqualified,
+                        SubmissionReason = t.SubmissionReason ?? "Manual"
+                    });
+                }
+                else if (entry.IsConfig && configsById.TryGetValue(entry.Id, out var tc))
+                {
+                    items.Add(new CandidateTestRecordDto
                     {
                         TestId = tc.Id,
                         Title = ParseTopicsTitle(tc.TopicsJson),
@@ -350,30 +429,18 @@ namespace AptitudeTest.Infrastructure.Services
                         WarningCount = 0,
                         IntegrityDisqualified = false,
                         SubmissionReason = "Manual"
-                    }));
+                    });
                 }
+            }
 
-                candidateTests = candidateTests
-                    .OrderByDescending(t => t.CompletedAt ?? t.StartedAt ?? t.CreatedAt)
-                    .ToList();
-
-                return new AdminCandidateRankingDto
-                {
-                    Rank = currentRank++,
-                    UserId = p.UserId,
-                    DisplayName = GetDisplayName(p.User),
-                    Email = p.User?.Email ?? p.User?.UserName ?? "candidate@test.com",
-                    Level = p.Level.ToString(),
-                    Points = p.Points,
-                    Accuracy = Math.Round(p.Accuracy, 1),
-                    TestsCompleted = completed.Count,
-                    TestsAssigned = candidateTests.Count,
-                    AverageScore = avg,
-                    Tests = candidateTests
-                };
-            }).ToList();
-
-            return result;
+            return new PagedCandidateTestHistoryDto
+            {
+                Items = items,
+                FilteredCount = filteredCount,
+                AllCount = allCount,
+                AttemptedCount = attemptedCount,
+                UnattemptedCount = unattemptedCount
+            };
         }
     }
 }

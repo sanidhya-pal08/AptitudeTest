@@ -770,14 +770,8 @@ namespace AptitudeTest.Infrastructure.Services
             test.SubmissionReason = submissionReason;
             test.CurrentAnswersJson = JsonSerializer.Serialize(finalAnswers);
 
-            var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == candidateUserId);
             int pointsEarned = correctAnswers * 1;
-            if (profile != null)
-            {
-                profile.Points += pointsEarned;
-                if (profile.Points > 1000) profile.Level = CandidateLevel.Expert;
-                else if (profile.Points > 300) profile.Level = CandidateLevel.Intermediate;
-            }
+            var profile = await UpdateCandidateProfileStatsAsync(candidateUserId, test.Id, pointsEarned, percentage);
 
             await _context.SaveChangesAsync();
 
@@ -848,14 +842,8 @@ namespace AptitudeTest.Infrastructure.Services
             test.IsAutoSubmitted = true;
             test.SubmissionReason = "TimerExpiry";
 
-            var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == test.UserId);
             int pointsEarned = correctAnswers * 1;
-            if (profile != null)
-            {
-                profile.Points += pointsEarned;
-                if (profile.Points > 1000) profile.Level = CandidateLevel.Expert;
-                else if (profile.Points > 300) profile.Level = CandidateLevel.Intermediate;
-            }
+            await UpdateCandidateProfileStatsAsync(test.UserId, test.Id, pointsEarned, percentage);
 
             await _context.SaveChangesAsync();
             return true;
@@ -1045,19 +1033,33 @@ namespace AptitudeTest.Infrastructure.Services
                 })
                 .ToList();
 
-            decimal calculatedScore = Math.Max(0m, correctCount - (test.NegativeMarkingEnabled ? incorrectCount * 0.25m : 0m));
+            bool answersNotRecorded = string.IsNullOrEmpty(test.CurrentAnswersJson) &&
+                                      test.OverallScore.HasValue &&
+                                      test.OverallScore.Value > 0;
+
+            decimal calculatedScore = answersNotRecorded
+                ? test.OverallScore!.Value
+                : Math.Max(0m, correctCount - (test.NegativeMarkingEnabled ? incorrectCount * 0.25m : 0m));
+
+            decimal calculatedPercentage = answersNotRecorded && test.PercentageScore.HasValue
+                ? test.PercentageScore.Value
+                : (test.NumberOfQuestions > 0 ? (calculatedScore / test.NumberOfQuestions) * 100m : 0m);
+
+            int displayCorrectCount = answersNotRecorded
+                ? (int)Math.Floor(test.OverallScore!.Value)
+                : correctCount;
 
             return new TestReviewDto
             {
                 TestId = test.Id,
                 Topics = test.TopicsIncluded,
                 TotalQuestions = test.NumberOfQuestions,
-                CorrectAnswers = correctCount,
+                CorrectAnswers = displayCorrectCount,
                 IncorrectAnswers = incorrectCount,
                 UnansweredCount = unansweredCount,
                 FlaggedCount = flaggedCount,
                 FinalScore = calculatedScore,
-                Percentage = test.NumberOfQuestions > 0 ? (calculatedScore / test.NumberOfQuestions) * 100m : 0m,
+                Percentage = calculatedPercentage,
                 NegativeMarkingEnabled = test.NegativeMarkingEnabled,
                 TimeLimitMinutes = test.TimeLimitMinutes,
                 TimeTaken = test.ElapsedTime,
@@ -1068,6 +1070,7 @@ namespace AptitudeTest.Infrastructure.Services
                 MaxWarnings = test.MaxWarnings,
                 IntegrityDisqualified = test.IntegrityDisqualified,
                 CompletedAt = test.CompletedAt,
+                AnswersNotRecorded = answersNotRecorded,
                 IntegrityEvents = integritySummary,
                 Questions = reviewQuestions
             };
@@ -1215,16 +1218,37 @@ namespace AptitudeTest.Infrastructure.Services
             test.IsAutoSubmitted = true;
             test.SubmissionReason = "IntegrityViolation";
 
-            var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == test.UserId);
             int pointsEarned = correctAnswers * 1;
-            if (profile != null)
-            {
-                profile.Points += pointsEarned;
-                if (profile.Points > 1000) profile.Level = CandidateLevel.Expert;
-                else if (profile.Points > 300) profile.Level = CandidateLevel.Intermediate;
-            }
+            await UpdateCandidateProfileStatsAsync(test.UserId, test.Id, pointsEarned, percentage);
 
             await _context.SaveChangesAsync();
+        }
+
+        private async Task<CandidateProfile?> UpdateCandidateProfileStatsAsync(
+            Guid candidateUserId,
+            Guid completedTestId,
+            int pointsEarned,
+            decimal currentTestPercentage)
+        {
+            var profile = await _context.CandidateProfiles.FirstOrDefaultAsync(p => p.UserId == candidateUserId);
+            if (profile == null) return null;
+
+            profile.Points += pointsEarned;
+            if (profile.Points > 1000) profile.Level = CandidateLevel.Expert;
+            else if (profile.Points > 300) profile.Level = CandidateLevel.Intermediate;
+
+            var percentages = await _context.Tests
+                .Where(t => t.UserId == candidateUserId &&
+                            t.Id != completedTestId &&
+                            (t.Status == TestStatus.Completed || t.IntegrityDisqualified || t.PercentageScore.HasValue) &&
+                            t.PercentageScore.HasValue)
+                .Select(t => t.PercentageScore!.Value)
+                .ToListAsync();
+
+            percentages.Add(currentTestPercentage);
+            profile.Accuracy = Math.Round(percentages.Average(), 2);
+
+            return profile;
         }
     }
 }

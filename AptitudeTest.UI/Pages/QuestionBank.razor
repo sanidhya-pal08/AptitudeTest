@@ -74,7 +74,7 @@
                 @activeDifficulty Section
             </span>
             <span class="text-sm text-slate-500 font-medium">
-                Showing @FilteredQuestions.Count() question@(FilteredQuestions.Count() == 1 ? "" : "s")
+                Showing @TotalQuestionsCount question@(TotalQuestionsCount == 1 ? "" : "s")
             </span>
         </div>
 
@@ -85,7 +85,7 @@
                 <input type="text"
                        @bind="searchQuery"
                        @bind:event="oninput"
-                       @bind:after="ResetPagination"
+                       @bind:after="OnSearchChanged"
                        placeholder="Search questions or topics..."
                        class="pl-9 pr-7 py-2 border border-slate-200 bg-white rounded-xl text-xs sm:text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:border-brand w-52 sm:w-64 shadow-2xs" />
                 @if (!string.IsNullOrEmpty(searchQuery))
@@ -97,7 +97,7 @@
             </div>
 
             <!-- Category Filter -->
-            <select @bind="selectedCategory" @bind:after="ResetPagination" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
+            <select @bind="selectedCategory" @bind:after="OnFilterChanged" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
                 <option value="">All Categories</option>
                 @foreach (var cat in availableCategories)
                 {
@@ -106,7 +106,7 @@
             </select>
 
             <!-- Topic Filter -->
-            <select @bind="selectedTopic" @bind:after="ResetPagination" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
+            <select @bind="selectedTopic" @bind:after="OnFilterChanged" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
                 <option value="">All Topics</option>
                 @foreach (var topic in availableTopics)
                 {
@@ -117,7 +117,7 @@
             <!-- Status Filter -->
             <AuthorizeView Roles="Admin">
                 <Authorized>
-                    <select @bind="selectedStatusFilter" @bind:after="ResetPagination" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
+                    <select @bind="selectedStatusFilter" @bind:after="OnFilterChanged" class="border border-slate-200 bg-white rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-brand shadow-2xs">
                         <option value="All">All Statuses</option>
                         <option value="Active">Active Only</option>
                         <option value="SoftDeleted">Archived Only</option>
@@ -147,7 +147,7 @@
             <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-brand"></div>
         </div>
     }
-    else if (!FilteredQuestions.Any())
+    else if (!pagedQuestions.Any())
     {
         <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center">
             <div class="w-12 h-12 bg-brand-50 text-brand rounded-full flex items-center justify-center mx-auto mb-4">
@@ -172,7 +172,7 @@
                 int qNumber = (currentPage - 1) * pageSize + 1;
                 string[] optionLetters = new[] { "A", "B", "C", "D", "E", "F" };
             }
-            @foreach (var q in PaginatedQuestions)
+            @foreach (var q in pagedQuestions)
             {
                 bool isAnswerVisible = revealedQuestionIds.Contains(q.Id);
                 <div class="bg-white rounded-2xl border @(!q.Status ? "border-amber-200 bg-amber-50/20" : "border-slate-100") shadow-sm p-6 hover:border-brand/30 transition-all">
@@ -911,13 +911,18 @@
     private string selectedStatusFilter = "All";
     private HashSet<Guid> togglingQuestionIds = new();
 
-    private List<QuestionResponseDto> allQuestions = new();
+    private List<QuestionResponseDto> pagedQuestions = new();
+    private int totalQuestionsCount = 0;
+    private int easyCount = 0;
+    private int mediumCount = 0;
+    private int hardCount = 0;
     private bool isLoading = true;
     private string activeDifficulty = "Easy";
     private string selectedCategory = "";
     private string selectedTopic = "";
     private string searchQuery = "";
     private HashSet<Guid> revealedQuestionIds = new();
+    private System.Threading.CancellationTokenSource? _searchDebounceCts;
 
     // Pagination State
     private int currentPage = 1;
@@ -959,39 +964,8 @@
         "Grammar"
     };
 
-    private IEnumerable<QuestionResponseDto> FilteredQuestions =>
-        allQuestions.Where(q =>
-            (isAdmin || q.Status) &&
-            string.Equals(q.Difficulty, activeDifficulty, StringComparison.OrdinalIgnoreCase) &&
-            (string.IsNullOrEmpty(selectedCategory) || string.Equals(q.Category, selectedCategory, StringComparison.OrdinalIgnoreCase)) &&
-            (string.IsNullOrEmpty(selectedTopic) || string.Equals(q.SubTopic, selectedTopic, StringComparison.OrdinalIgnoreCase)) &&
-            (!isAdmin || selectedStatusFilter == "All" || (selectedStatusFilter == "Active" && q.Status) || (selectedStatusFilter == "SoftDeleted" && !q.Status)) &&
-            (string.IsNullOrWhiteSpace(searchQuery) ||
-             q.QuestionText.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
-             q.SubTopic.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
-             q.Category.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
-             q.Options.Any(o => o.OptionText.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))));
-
-    private int TotalQuestionsCount => FilteredQuestions.Count();
+    private int TotalQuestionsCount => totalQuestionsCount;
     private int TotalPages => Math.Max(1, (int)Math.Ceiling((double)TotalQuestionsCount / pageSize));
-
-    private IEnumerable<QuestionResponseDto> PaginatedQuestions
-    {
-        get
-        {
-            if (currentPage > TotalPages)
-            {
-                currentPage = TotalPages;
-                pageInputString = TotalPages.ToString();
-            }
-            if (currentPage < 1)
-            {
-                currentPage = 1;
-                pageInputString = "1";
-            }
-            return FilteredQuestions.Skip((currentPage - 1) * pageSize).Take(pageSize);
-        }
-    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -1001,46 +975,53 @@
             var user = authState.User;
             isAdmin = user.IsInRole("Admin");
         }
-        await LoadQuestionsAsync();
+        await LoadQuestionsPageAsync();
     }
 
-    private async Task LoadQuestionsAsync()
+    private async Task LoadQuestionsPageAsync()
     {
         isLoading = true;
         try
         {
-            var result = await Http.GetFromJsonAsync<List<QuestionResponseDto>>("api/Question");
+            var url = $"api/Question/paged?difficulty={Uri.EscapeDataString(activeDifficulty)}" +
+                      $"&category={Uri.EscapeDataString(selectedCategory ?? string.Empty)}" +
+                      $"&subTopic={Uri.EscapeDataString(selectedTopic ?? string.Empty)}" +
+                      $"&statusFilter={Uri.EscapeDataString(selectedStatusFilter ?? "All")}" +
+                      $"&search={Uri.EscapeDataString(searchQuery ?? string.Empty)}" +
+                      $"&page={currentPage}&pageSize={pageSize}";
+
+            var result = await Http.GetFromJsonAsync<PagedQuestionsResponseDto>(url);
             if (result != null)
             {
-                allQuestions = result;
+                pagedQuestions = result.Items ?? new List<QuestionResponseDto>();
+                totalQuestionsCount = result.TotalCount;
+                easyCount = result.EasyCount;
+                mediumCount = result.MediumCount;
+                hardCount = result.HardCount;
 
-                // Dynamically populate topics and categories
-                var loadedTopics = allQuestions
-                    .Select(q => q.SubTopic)
-                    .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .Distinct()
-                    .OrderBy(s => s)
-                    .ToList();
-                if (loadedTopics.Any())
+                if (result.AvailableTopics.Any())
                 {
-                    availableTopics = loadedTopics;
+                    availableTopics = result.AvailableTopics;
+                }
+                if (result.AvailableCategories.Any())
+                {
+                    availableCategories = result.AvailableCategories;
                 }
 
-                var loadedCats = allQuestions
-                    .Select(q => q.Category)
-                    .Where(c => !string.IsNullOrWhiteSpace(c))
-                    .Distinct()
-                    .OrderBy(c => c)
-                    .ToList();
-                if (loadedCats.Any())
+                if (currentPage > TotalPages)
                 {
-                    availableCategories = loadedCats;
+                    currentPage = TotalPages;
                 }
+                if (currentPage < 1)
+                {
+                    currentPage = 1;
+                }
+                pageInputString = currentPage.ToString();
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error fetching questions: {ex.Message}");
+            Console.WriteLine($"Error fetching paged questions: {ex.Message}");
         }
         finally
         {
@@ -1048,70 +1029,75 @@
         }
     }
 
-    private void SelectDifficulty(string difficulty)
+    private async Task SelectDifficulty(string difficulty)
     {
         activeDifficulty = difficulty;
-        ResetPagination();
+        currentPage = 1;
+        pageInputString = "1";
+        await LoadQuestionsPageAsync();
     }
 
-    private void ResetPagination()
+    private async Task OnFilterChanged()
     {
         currentPage = 1;
         pageInputString = "1";
+        await LoadQuestionsPageAsync();
     }
 
-    private void OnPageSizeChanged()
+    private async Task OnSearchChanged()
+    {
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+        var cts = new System.Threading.CancellationTokenSource();
+        _searchDebounceCts = cts;
+
+        try
+        {
+            await Task.Delay(250, cts.Token);
+            currentPage = 1;
+            pageInputString = "1";
+            await LoadQuestionsPageAsync();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task OnPageSizeChanged()
     {
         currentPage = 1;
         pageInputString = "1";
+        await LoadQuestionsPageAsync();
     }
 
-    private void GoToFirstPage()
-    {
-        SetPage(1);
-    }
+    private Task GoToFirstPage() => SetPageAsync(1);
 
-    private void GoToPrevPage()
-    {
-        if (currentPage > 1)
-        {
-            SetPage(currentPage - 1);
-        }
-    }
+    private Task GoToPrevPage() => currentPage > 1 ? SetPageAsync(currentPage - 1) : Task.CompletedTask;
 
-    private void GoToNextPage()
-    {
-        if (currentPage < TotalPages)
-        {
-            SetPage(currentPage + 1);
-        }
-    }
+    private Task GoToNextPage() => currentPage < TotalPages ? SetPageAsync(currentPage + 1) : Task.CompletedTask;
 
-    private void GoToLastPage()
-    {
-        SetPage(TotalPages);
-    }
+    private Task GoToLastPage() => SetPageAsync(TotalPages);
 
-    private void SetPage(int page)
+    private async Task SetPageAsync(int page)
     {
         if (TotalPages < 1)
         {
             currentPage = 1;
             pageInputString = "1";
+            await LoadQuestionsPageAsync();
             return;
         }
 
         int clamped = Math.Clamp(page, 1, TotalPages);
         currentPage = clamped;
         pageInputString = clamped.ToString();
+        await LoadQuestionsPageAsync();
         ScrollToTop();
     }
 
-    private void ApplyPageInput()
+    private async Task ApplyPageInput()
     {
         if (int.TryParse(pageInputString, out int p))
         {
-            SetPage(p);
+            await SetPageAsync(p);
         }
         else
         {
@@ -1119,18 +1105,21 @@
         }
     }
 
-    private void HandlePageInputKeyDown(KeyboardEventArgs e)
+    private async Task HandlePageInputKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")
         {
-            ApplyPageInput();
+            await ApplyPageInput();
         }
     }
 
-    private void ClearSearch()
+    private async Task ClearSearch()
     {
+        _searchDebounceCts?.Cancel();
         searchQuery = string.Empty;
-        ResetPagination();
+        currentPage = 1;
+        pageInputString = "1";
+        await LoadQuestionsPageAsync();
     }
 
     private async void ScrollToTop()
@@ -1142,12 +1131,13 @@
         catch { }
     }
 
-    private int GetCountByDifficulty(string difficulty)
+    private int GetCountByDifficulty(string difficulty) => difficulty switch
     {
-        return allQuestions.Count(q =>
-            (isAdmin || q.Status) &&
-            string.Equals(q.Difficulty, difficulty, StringComparison.OrdinalIgnoreCase));
-    }
+        "Easy" => easyCount,
+        "Medium" => mediumCount,
+        "Hard" => hardCount,
+        _ => 0
+    };
 
     private async Task ToggleQuestionStatus(QuestionResponseDto q)
     {
@@ -1161,6 +1151,10 @@
                 successBanner = q.Status
                     ? "Question restored! It is now active and visible in tests."
                     : "Question archived! It is now hidden from active candidate exams.";
+                if (selectedStatusFilter != "All")
+                {
+                    await LoadQuestionsPageAsync();
+                }
             }
             else
             {
@@ -1443,14 +1437,12 @@
                     var updated = await response.Content.ReadFromJsonAsync<QuestionResponseDto>();
                     if (updated != null)
                     {
-                        var idx = allQuestions.FindIndex(q => q.Id == updated.Id);
-                        if (idx >= 0)
-                        {
-                            allQuestions[idx] = updated;
-                        }
                         activeDifficulty = updated.Difficulty;
+                        currentPage = 1;
+                        pageInputString = "1";
                         successBanner = "Question successfully updated!";
                         showQuestionModal = false;
+                        await LoadQuestionsPageAsync();
                     }
                 }
                 else
@@ -1467,10 +1459,12 @@
                     var created = await response.Content.ReadFromJsonAsync<QuestionResponseDto>();
                     if (created != null)
                     {
-                        allQuestions.Insert(0, created);
                         activeDifficulty = GetDifficultyName(currentQuestionModel.Difficulty);
+                        currentPage = 1;
+                        pageInputString = "1";
                         successBanner = $"Question successfully added to the {activeDifficulty} section!";
                         showQuestionModal = false;
+                        await LoadQuestionsPageAsync();
                     }
                 }
                 else
@@ -1515,18 +1509,10 @@
                 var respData = await response.Content.ReadFromJsonAsync<DeleteResponseDto>();
                 string msg = respData?.Message ?? "Question deleted successfully.";
 
-                if (msg.Contains("archived", StringComparison.OrdinalIgnoreCase))
-                {
-                    questionToDelete.Status = false;
-                }
-                else
-                {
-                    allQuestions.Remove(questionToDelete);
-                }
-
                 successBanner = msg;
                 showDeleteConfirmation = false;
                 questionToDelete = null;
+                await LoadQuestionsPageAsync();
             }
             else
             {
@@ -1604,7 +1590,9 @@
                 bulkResult = await response.Content.ReadFromJsonAsync<BulkQuestionUploadResultDto>();
                 if (bulkResult != null && bulkResult.SuccessCount > 0)
                 {
-                    await LoadQuestionsAsync();
+                    currentPage = 1;
+                    pageInputString = "1";
+                    await LoadQuestionsPageAsync();
                     successBanner = $"Successfully imported {bulkResult.SuccessCount} questions from {selectedUploadFile.Name}!";
                 }
             }

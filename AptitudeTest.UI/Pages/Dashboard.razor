@@ -21,12 +21,7 @@
         <!-- Admin Dashboard Header -->
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
             <div>
-                <div class="flex items-center space-x-2.5">
-                    <span class="px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-brand-50 text-brand border border-brand-100">
-                        Admin Hub
-                    </span>
-                    <h1 class="text-2xl font-bold text-slate-900">Candidate Leaderboard & Rankings</h1>
-                </div>
+                <h1 class="text-2xl font-bold text-slate-900">Candidate Leaderboard & Rankings</h1>
                 <p class="text-slate-500 text-sm mt-1">
                     Ranked strictly by points. Click any candidate card to view their complete assessment history with status and score breakdown.
                 </p>
@@ -136,7 +131,7 @@
         </div>
 
         <!-- Podium Highlight for Top 3 (Shown on Page 1 when not actively filtering) -->
-        @if (rankingsCurrentPage == 1 && string.IsNullOrWhiteSpace(candidateSearchQuery) && selectedLevelFilter == "All" && filteredRankings.Count >= 3)
+        @if (rankingsCurrentPage == 1 && showTopThreePodium)
         {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
                 <!-- #2 Silver -->
@@ -170,8 +165,21 @@
                             </div>
                         </div>
 
+                        <!-- Test Summary Strip -->
+                        <div class="mt-3 w-full bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-xs text-slate-600 flex items-center justify-between">
+                            <span class="flex items-center space-x-1">
+                                <i class="ph ph-check-circle text-emerald-600"></i>
+                                <span>Attempted: <strong>@second.AttemptedCount</strong></span>
+                            </span>
+                            <span class="text-slate-300">•</span>
+                            <span class="flex items-center space-x-1">
+                                <i class="ph ph-hourglass text-amber-600"></i>
+                                <span>Unattempted: <strong>@second.UnattemptedCount</strong></span>
+                            </span>
+                        </div>
+
                         <div class="mt-3 text-xs font-semibold text-brand flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
-                            <span>View All Tests (@second.Tests.Count)</span>
+                            <span>View All Tests (@second.TestsAssigned)</span>
                             <i class="ph ph-arrow-right"></i>
                         </div>
                     </div>
@@ -187,7 +195,7 @@
                          class="bg-gradient-to-b from-amber-500/10 via-amber-50/40 to-white rounded-3xl p-6 border-2 border-amber-300 shadow-lg hover:shadow-2xl hover:border-amber-400 transition-all cursor-pointer relative flex flex-col items-center text-center order-1 md:order-2 group">
                         <div class="absolute -top-3.5 px-4 py-1 rounded-full bg-amber-400 text-amber-950 text-xs font-black tracking-wider uppercase shadow-sm flex items-center space-x-1.5">
                             <i class="ph ph-crown-simple text-sm"></i>
-                            <span>Rank #1 Leader</span>
+                            <span>Rank #1</span>
                         </div>
                         <div class="w-16 h-16 rounded-2xl bg-amber-400 text-amber-950 font-black text-lg flex items-center justify-center mb-3 mt-2 shadow-md ring-4 ring-amber-100 group-hover:scale-105 transition-transform">
                             🥇 #1
@@ -212,8 +220,21 @@
                             </div>
                         </div>
 
+                        <!-- Test Summary Strip -->
+                        <div class="mt-3 w-full bg-white/80 rounded-xl p-2.5 border border-amber-200/70 text-xs text-slate-700 flex items-center justify-between">
+                            <span class="flex items-center space-x-1">
+                                <i class="ph ph-check-circle text-emerald-600"></i>
+                                <span>Attempted: <strong>@first.AttemptedCount</strong></span>
+                            </span>
+                            <span class="text-amber-300">•</span>
+                            <span class="flex items-center space-x-1">
+                                <i class="ph ph-hourglass text-amber-600"></i>
+                                <span>Unattempted: <strong>@first.UnattemptedCount</strong></span>
+                            </span>
+                        </div>
+
                         <div class="mt-3 text-xs font-bold text-amber-800 flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
-                            <span>View All Tests (@first.Tests.Count)</span>
+                            <span>View All Tests (@first.TestsAssigned)</span>
                             <i class="ph ph-arrow-right"></i>
                         </div>
                     </div>
@@ -250,8 +271,21 @@
                             </div>
                         </div>
 
+                        <!-- Test Summary Strip -->
+                        <div class="mt-3 w-full bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-xs text-slate-600 flex items-center justify-between">
+                            <span class="flex items-center space-x-1">
+                                <i class="ph ph-check-circle text-emerald-600"></i>
+                                <span>Attempted: <strong>@third.AttemptedCount</strong></span>
+                            </span>
+                            <span class="text-slate-300">•</span>
+                            <span class="flex items-center space-x-1">
+                                <i class="ph ph-hourglass text-amber-600"></i>
+                                <span>Unattempted: <strong>@third.UnattemptedCount</strong></span>
+                            </span>
+                        </div>
+
                         <div class="mt-3 text-xs font-semibold text-brand flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
-                            <span>View All Tests (@third.Tests.Count)</span>
+                            <span>View All Tests (@third.TestsAssigned)</span>
                             <i class="ph ph-arrow-right"></i>
                         </div>
                     </div>
@@ -270,7 +304,7 @@
                 <p class="text-sm text-slate-400 mt-1">No candidate records match your search query or level filter.</p>
             </div>
         }
-        else
+        else if (pagedRankings.Any())
         {
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 @foreach (var candidate in pagedRankings)
@@ -320,19 +354,19 @@
                             <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100 text-xs text-slate-600 flex items-center justify-between mb-2">
                                 <span class="flex items-center space-x-1">
                                     <i class="ph ph-check-circle text-emerald-600"></i>
-                                    <span>Attempted: <strong>@candidate.Tests.Count(t => t.IsAttempted)</strong></span>
+                                    <span>Attempted: <strong>@candidate.AttemptedCount</strong></span>
                                 </span>
                                 <span class="text-slate-300">•</span>
                                 <span class="flex items-center space-x-1">
                                     <i class="ph ph-hourglass text-amber-600"></i>
-                                    <span>Unattempted: <strong>@candidate.Tests.Count(t => !t.IsAttempted)</strong></span>
+                                    <span>Unattempted: <strong>@candidate.UnattemptedCount</strong></span>
                                 </span>
                             </div>
                         </div>
 
                         <!-- Footer Link -->
                         <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-brand group-hover:text-brand-dark transition-colors">
-                            <span>View Full History (@candidate.Tests.Count tests)</span>
+                            <span>View Full History (@candidate.TestsAssigned tests)</span>
                             <i class="ph ph-arrow-right text-sm group-hover:translate-x-1 transition-transform"></i>
                         </div>
                     </div>
@@ -342,10 +376,11 @@
             <!-- Rankings Pagination Bar -->
             @if (rankingsTotalPages > 1)
             {
+                var gridOffset = showTopThreePodium ? 3 : 0;
                 <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs mt-6">
                     <div class="text-xs text-slate-500">
-                        Showing <span class="font-bold text-slate-700">@((rankingsCurrentPage - 1) * rankingsPageSize + 1)</span> to 
-                        <span class="font-bold text-slate-700">@(Math.Min(rankingsCurrentPage * rankingsPageSize, filteredRankings.Count))</span> of 
+                        Showing <span class="font-bold text-slate-700">@(gridOffset + (rankingsCurrentPage - 1) * rankingsPageSize + 1)</span> to 
+                        <span class="font-bold text-slate-700">@(gridOffset + Math.Min(rankingsCurrentPage * rankingsPageSize, gridRankings.Count))</span> of 
                         <span class="font-bold text-slate-700">@filteredRankings.Count</span> candidates
                     </div>
                     <!-- Strict Order: First, Prev, Input Box, Next, Last -->
@@ -415,9 +450,9 @@
                 <div class="bg-white max-w-3xl w-full max-h-[90vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
                     
                     <!-- Modal Header -->
-                    <div class="p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex-shrink-0 flex items-start justify-between">
+                    <div class="p-6 bg-gradient-to-r from-brand to-brand-dark text-white flex-shrink-0 flex items-start justify-between">
                         <div class="flex items-center space-x-4">
-                            <div class="w-14 h-14 rounded-2xl bg-white/10 text-white font-black text-xl flex items-center justify-center shadow-inner border border-white/20">
+                            <div class="w-14 h-14 rounded-2xl bg-white/15 text-white font-black text-xl flex items-center justify-center shadow-inner border border-white/25">
                                 @(string.IsNullOrEmpty(selectedCandidate.DisplayName) ? "U" : selectedCandidate.DisplayName.Substring(0, 1).ToUpper())
                             </div>
                             <div>
@@ -427,15 +462,15 @@
                                         Rank #@selectedCandidate.Rank
                                     </span>
                                 </div>
-                                <p class="text-xs text-indigo-200 mt-0.5">@selectedCandidate.Email</p>
+                                <p class="text-xs text-indigo-100 mt-0.5">@selectedCandidate.Email</p>
                                 <div class="flex items-center space-x-3 mt-2 text-xs">
-                                    <span class="px-2.5 py-0.5 rounded-lg bg-white/10 text-white font-semibold">
+                                    <span class="px-2.5 py-0.5 rounded-lg bg-white/15 text-white font-semibold">
                                         Level: @selectedCandidate.Level
                                     </span>
                                     <span class="font-bold text-amber-300 flex items-center">
                                         <i class="ph-fill ph-star mr-1"></i> @selectedCandidate.Points.ToString("N0") Points
                                     </span>
-                                    <span class="text-indigo-200">
+                                    <span class="text-indigo-100">
                                         Accuracy: <strong class="text-white">@selectedCandidate.Accuracy.ToString("F1")%</strong>
                                     </span>
                                 </div>
@@ -454,30 +489,45 @@
                     <div class="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
                         <div class="flex items-center space-x-2">
                             <button type="button" 
-                                    @onclick='() => candidateTestModalFilter = "All"' 
+                                    @onclick='() => SetCandidateModalFilter("All")' 
                                     class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all @(candidateTestModalFilter == "All" ? "bg-slate-900 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100")">
-                                All Tests (@selectedCandidate.Tests.Count)
+                                All Tests (@modalHistoryAllCount)
                             </button>
                             <button type="button" 
-                                    @onclick='() => candidateTestModalFilter = "Attempted"' 
+                                    @onclick='() => SetCandidateModalFilter("Attempted")' 
                                     class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all @(candidateTestModalFilter == "Attempted" ? "bg-emerald-600 text-white shadow-sm" : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100")">
-                                Attempted (@selectedCandidate.Tests.Count(t => t.IsAttempted))
+                                Attempted (@modalHistoryAttemptedCount)
                             </button>
                             <button type="button" 
-                                    @onclick='() => candidateTestModalFilter = "Unattempted"' 
+                                    @onclick='() => SetCandidateModalFilter("Unattempted")' 
                                     class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all @(candidateTestModalFilter == "Unattempted" ? "bg-amber-600 text-white shadow-sm" : "bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100")">
-                                Unattempted (@selectedCandidate.Tests.Count(t => !t.IsAttempted))
+                                Unattempted (@modalHistoryUnattemptedCount)
                             </button>
                         </div>
 
                         <span class="text-xs text-slate-500 font-medium">
-                            Showing @filteredCandidateTests.Count test record(s)
+                            @if (modalHistoryFilteredCount > 0)
+                            {
+                                var mStart = ((modalHistoryCurrentPage - 1) * modalHistoryPageSize) + 1;
+                                var mEnd = Math.Min(modalHistoryCurrentPage * modalHistoryPageSize, modalHistoryFilteredCount);
+                                <span>Showing @mStart–@mEnd of @modalHistoryFilteredCount test record(s)</span>
+                            }
+                            else
+                            {
+                                <span>Showing 0 test record(s)</span>
+                            }
                         </span>
                     </div>
 
-                    <!-- Modal Body: Scrollable Test History List -->
+                    <!-- Modal Body: Scrollable Test History List (Lazy Loaded Per Page) -->
                     <div class="p-6 overflow-y-auto flex-1 space-y-4 bg-slate-50/50">
-                        @if (!filteredCandidateTests.Any())
+                        @if (isLoadingModalHistory)
+                        {
+                            <div class="flex justify-center py-12">
+                                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
+                            </div>
+                        }
+                        else if (!modalCandidateTests.Any())
                         {
                             <div class="bg-white rounded-2xl p-10 text-center border border-slate-200">
                                 <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mx-auto mb-3">
@@ -489,7 +539,7 @@
                         }
                         else
                         {
-                            @foreach (var test in filteredCandidateTests)
+                            @foreach (var test in modalCandidateTests)
                             {
                                 <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs hover:shadow-md transition-all">
                                     <!-- Top Row: Title, Topics & Status Badge -->
@@ -605,8 +655,71 @@
                         }
                     </div>
 
-                    <!-- Modal Footer -->
-                    <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end flex-shrink-0">
+                    <!-- Modal Footer with Pagination (Order: First, Prev, Input Box, Next, Last) -->
+                    <div class="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 flex-shrink-0">
+                        @if (modalHistoryTotalPages > 1)
+                        {
+                            <div class="flex items-center space-x-1.5">
+                                <!-- 1. First -->
+                                <button type="button"
+                                        @onclick="() => SetModalHistoryPage(1)"
+                                        disabled="@(modalHistoryCurrentPage <= 1)"
+                                        class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(modalHistoryCurrentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                        title="Go to First Page">
+                                    <i class="ph ph-caret-double-left text-xs"></i>
+                                    <span class="hidden sm:inline">First</span>
+                                </button>
+
+                                <!-- 2. Prev -->
+                                <button type="button"
+                                        @onclick="() => SetModalHistoryPage(modalHistoryCurrentPage - 1)"
+                                        disabled="@(modalHistoryCurrentPage <= 1)"
+                                        class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(modalHistoryCurrentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                        title="Previous Page">
+                                    <i class="ph ph-caret-left text-xs"></i>
+                                    <span class="hidden sm:inline">Prev</span>
+                                </button>
+
+                                <!-- 3. Input Box -->
+                                <div class="flex items-center space-x-1.5 px-2.5 py-1 bg-white rounded-xl border border-slate-200">
+                                    <span class="text-xs text-slate-500 font-medium pl-0.5">Page</span>
+                                    <input type="number"
+                                           min="1"
+                                           max="@modalHistoryTotalPages"
+                                           @bind="modalHistoryPageInputString"
+                                           @bind:event="oninput"
+                                           @onkeydown="HandleModalHistoryPageInputKeyDown"
+                                           @onblur="ApplyModalHistoryPageInput"
+                                           class="w-11 text-center py-0.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-brand" />
+                                    <span class="text-xs text-slate-500 font-medium pr-0.5">of @modalHistoryTotalPages</span>
+                                </div>
+
+                                <!-- 4. Next -->
+                                <button type="button"
+                                        @onclick="() => SetModalHistoryPage(modalHistoryCurrentPage + 1)"
+                                        disabled="@(modalHistoryCurrentPage >= modalHistoryTotalPages)"
+                                        class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(modalHistoryCurrentPage >= modalHistoryTotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                        title="Next Page">
+                                    <span class="hidden sm:inline">Next</span>
+                                    <i class="ph ph-caret-right text-xs"></i>
+                                </button>
+
+                                <!-- 5. Last -->
+                                <button type="button"
+                                        @onclick="() => SetModalHistoryPage(modalHistoryTotalPages)"
+                                        disabled="@(modalHistoryCurrentPage >= modalHistoryTotalPages)"
+                                        class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(modalHistoryCurrentPage >= modalHistoryTotalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                                        title="Go to Last Page">
+                                    <span class="hidden sm:inline">Last</span>
+                                    <i class="ph ph-caret-double-right text-xs"></i>
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div></div>
+                        }
+
                         <button type="button" 
                                 @onclick="CloseCandidateHistory" 
                                 class="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-colors">
@@ -770,7 +883,7 @@ else
             <div class="flex items-center space-x-3">
                 <h3 class="text-lg font-bold text-slate-800">Recent Test History</h3>
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-50 text-brand">
-                    @(filteredRecentTests.Count) @(filteredRecentTests.Count == 1 ? "test" : "tests")
+                    @(historyFilteredCount) @(historyFilteredCount == 1 ? "test" : "tests")
                 </span>
             </div>
             
@@ -813,7 +926,15 @@ else
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-50">
-                    @if (!dashboardData.RecentTests.Any())
+                    @if (isLoadingHistoryPage)
+                    {
+                        <tr>
+                            <td colspan="6" class="px-6 py-12 text-center">
+                                <div class="animate-spin rounded-full h-7 w-7 border-b-2 border-brand mx-auto"></div>
+                            </td>
+                        </tr>
+                    }
+                    else if (historyTotalCompletedCount == 0)
                     {
                         <tr>
                             <td colspan="6" class="px-6 py-12 text-center text-slate-400">
@@ -823,7 +944,7 @@ else
                             </td>
                         </tr>
                     }
-                    else if (!filteredRecentTests.Any())
+                    else if (!recentTestsPage.Any())
                     {
                         <tr>
                             <td colspan="6" class="px-6 py-12 text-center text-slate-400">
@@ -839,7 +960,7 @@ else
                     }
                     else
                     {
-                        @foreach (var test in pagedRecentTests)
+                        @foreach (var test in recentTestsPage)
                         {
                             <tr class="hover:bg-slate-50/50 transition-colors">
                                 <td class="px-6 py-4">
@@ -891,18 +1012,18 @@ else
             </table>
         </div>
         
-        @if (filteredRecentTests.Any())
+        @if (recentTestsPage.Any())
         {
             int startItem = ((historyCurrentPage - 1) * historyPageSize) + 1;
-            int endItem = Math.Min(historyCurrentPage * historyPageSize, filteredRecentTests.Count);
+            int endItem = Math.Min(historyCurrentPage * historyPageSize, historyFilteredCount);
 
             <!-- Pagination Footer -->
             <div class="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white">
                 <span class="text-xs text-slate-500 font-medium">
-                    Showing <span class="font-bold text-slate-700">@startItem</span> to <span class="font-bold text-slate-700">@endItem</span> of <span class="font-bold text-slate-700">@filteredRecentTests.Count</span> entries
-                    @if (filteredRecentTests.Count != dashboardData.RecentTests.Count)
+                    Showing <span class="font-bold text-slate-700">@startItem</span> to <span class="font-bold text-slate-700">@endItem</span> of <span class="font-bold text-slate-700">@historyFilteredCount</span> entries
+                    @if (historyFilteredCount != historyTotalCompletedCount)
                     {
-                        <span class="text-slate-400"> (filtered from @dashboardData.RecentTests.Count total)</span>
+                        <span class="text-slate-400"> (filtered from @historyTotalCompletedCount total)</span>
                     }
                 </span>
 
@@ -1006,26 +1127,111 @@ else
         rankingsCurrentPage = 1;
     }
 
-    private void OpenCandidateHistory(AdminCandidateRankingDto candidate)
+    private async Task OpenCandidateHistory(AdminCandidateRankingDto candidate)
     {
         selectedCandidate = candidate;
         candidateTestModalFilter = "All";
+        modalHistoryCurrentPage = 1;
+        modalHistoryPageInputString = "1";
+        modalCandidateTests = new();
+        modalHistoryAllCount = candidate.TestsAssigned;
+        modalHistoryAttemptedCount = candidate.AttemptedCount;
+        modalHistoryUnattemptedCount = candidate.UnattemptedCount;
+        modalHistoryFilteredCount = candidate.TestsAssigned;
+        await LoadCandidateModalHistoryPageAsync();
+    }
+
+    private async Task SetCandidateModalFilter(string filter)
+    {
+        candidateTestModalFilter = filter;
+        modalHistoryCurrentPage = 1;
+        modalHistoryPageInputString = "1";
+        await LoadCandidateModalHistoryPageAsync();
     }
 
     private void CloseCandidateHistory()
     {
         selectedCandidate = null;
+        modalCandidateTests = new();
     }
 
-    private List<CandidateTestRecordDto> filteredCandidateTests => (selectedCandidate?.Tests ?? new())
-        .Where(t => candidateTestModalFilter switch
+    private List<CandidateTestRecordDto> modalCandidateTests = new();
+    private bool isLoadingModalHistory = false;
+    private int modalHistoryCurrentPage = 1;
+    private const int modalHistoryPageSize = 5;
+    private string modalHistoryPageInputString = "1";
+    private int modalHistoryAllCount = 0;
+    private int modalHistoryAttemptedCount = 0;
+    private int modalHistoryUnattemptedCount = 0;
+    private int modalHistoryFilteredCount = 0;
+
+    private int modalHistoryTotalPages => modalHistoryFilteredCount == 0
+        ? 1
+        : (int)Math.Ceiling((double)modalHistoryFilteredCount / modalHistoryPageSize);
+
+    private async Task LoadCandidateModalHistoryPageAsync()
+    {
+        if (selectedCandidate == null) return;
+        isLoadingModalHistory = true;
+        try
         {
-            "Attempted" => t.IsAttempted,
-            "Unattempted" => !t.IsAttempted,
-            _ => true
-        })
-        .OrderByDescending(t => t.CompletedAt ?? t.StartedAt ?? t.CreatedAt)
-        .ToList();
+            var url = $"api/Admin/candidates/{selectedCandidate.UserId}/tests?filter={Uri.EscapeDataString(candidateTestModalFilter)}&page={modalHistoryCurrentPage}&pageSize={modalHistoryPageSize}";
+            var res = await Http.GetFromJsonAsync<PagedCandidateTestHistoryDto>(url);
+            if (res != null)
+            {
+                modalCandidateTests = res.Items ?? new();
+                modalHistoryFilteredCount = res.FilteredCount;
+                modalHistoryAllCount = res.AllCount;
+                modalHistoryAttemptedCount = res.AttemptedCount;
+                modalHistoryUnattemptedCount = res.UnattemptedCount;
+
+                if (modalHistoryCurrentPage > modalHistoryTotalPages)
+                {
+                    modalHistoryCurrentPage = modalHistoryTotalPages;
+                    modalHistoryPageInputString = modalHistoryCurrentPage.ToString();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading candidate history page: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingModalHistory = false;
+        }
+    }
+
+    private async Task SetModalHistoryPage(int page)
+    {
+        if (page >= 1 && page <= modalHistoryTotalPages)
+        {
+            modalHistoryCurrentPage = page;
+            modalHistoryPageInputString = page.ToString();
+            await LoadCandidateModalHistoryPageAsync();
+        }
+    }
+
+    private async Task HandleModalHistoryPageInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await ApplyModalHistoryPageInput();
+        }
+    }
+
+    private async Task ApplyModalHistoryPageInput()
+    {
+        if (int.TryParse(modalHistoryPageInputString, out int p))
+        {
+            p = Math.Clamp(p, 1, modalHistoryTotalPages);
+            await SetModalHistoryPage(p);
+        }
+        else
+        {
+            modalHistoryPageInputString = modalHistoryCurrentPage.ToString();
+        }
+    }
 
     // --- Top Candidates Rankings Pagination ---
     private int rankingsCurrentPage = 1;
@@ -1042,11 +1248,19 @@ else
         .ThenByDescending(c => c.Accuracy)
         .ToList();
 
-    private int rankingsTotalPages => !filteredRankings.Any()
-        ? 1
-        : (int)Math.Ceiling((double)filteredRankings.Count / rankingsPageSize);
+    private bool showTopThreePodium =>
+        string.IsNullOrWhiteSpace(candidateSearchQuery) &&
+        selectedLevelFilter == "All" &&
+        filteredRankings.Count >= 3;
 
-    private List<AdminCandidateRankingDto> pagedRankings => filteredRankings
+    private List<AdminCandidateRankingDto> gridRankings =>
+        showTopThreePodium ? filteredRankings.Skip(3).ToList() : filteredRankings;
+
+    private int rankingsTotalPages => !gridRankings.Any()
+        ? 1
+        : (int)Math.Ceiling((double)gridRankings.Count / rankingsPageSize);
+
+    private List<AdminCandidateRankingDto> pagedRankings => gridRankings
         .Skip((rankingsCurrentPage - 1) * rankingsPageSize)
         .Take(rankingsPageSize)
         .ToList();
@@ -1094,6 +1308,10 @@ else
     private int historyPageSize = 5;
     private string selectedDateFilter = "All";
     private bool sortDateDescending = true;
+    private List<RecentTestDto> recentTestsPage = new();
+    private bool isLoadingHistoryPage = false;
+    private int historyFilteredCount = 0;
+    private int historyTotalCompletedCount = 0;
 
     private DateTime FormatLocalDate(DateTime date)
     {
@@ -1111,81 +1329,90 @@ else
         return null;
     }
 
-    private void ToggleDateSort()
+    private async Task ToggleDateSort()
     {
         sortDateDescending = !sortDateDescending;
         historyCurrentPage = 1;
+        historyPageInputString = "1";
+        await LoadCandidateRecentTestsPageAsync();
     }
 
-    private void OnDateFilterChanged()
+    private async Task OnDateFilterChanged()
     {
         historyCurrentPage = 1;
+        historyPageInputString = "1";
+        await LoadCandidateRecentTestsPageAsync();
     }
 
-    private void ResetDateFilter()
+    private async Task ResetDateFilter()
     {
         selectedDateFilter = "All";
         historyCurrentPage = 1;
+        historyPageInputString = "1";
+        await LoadCandidateRecentTestsPageAsync();
     }
 
-    private List<RecentTestDto> filteredRecentTests
-    {
-        get
-        {
-            if (dashboardData?.RecentTests == null) return new();
-
-            var query = dashboardData.RecentTests.AsEnumerable();
-            var today = DateTime.Today;
-
-            query = selectedDateFilter switch
-            {
-                "Today" => query.Where(t => FormatLocalDate(t.Date).Date == today),
-                "Past7Days" => query.Where(t => FormatLocalDate(t.Date).Date >= today.AddDays(-7)),
-                "Past30Days" => query.Where(t => FormatLocalDate(t.Date).Date >= today.AddDays(-30)),
-                "ThisYear" => query.Where(t => FormatLocalDate(t.Date).Year == today.Year),
-                _ => query
-            };
-
-            return sortDateDescending
-                ? query.OrderByDescending(t => t.Date).ToList()
-                : query.OrderBy(t => t.Date).ToList();
-        }
-    }
-
-    private int historyTotalPages => !filteredRecentTests.Any()
+    private int historyTotalPages => historyFilteredCount == 0
         ? 1
-        : (int)Math.Ceiling((double)filteredRecentTests.Count / historyPageSize);
-
-    private List<RecentTestDto> pagedRecentTests => filteredRecentTests
-        .Skip((historyCurrentPage - 1) * historyPageSize)
-        .Take(historyPageSize)
-        .ToList();
+        : (int)Math.Ceiling((double)historyFilteredCount / historyPageSize);
 
     private string historyPageInputString = "1";
 
-    private void GoToHistoryPage(int page)
+    private async Task LoadCandidateRecentTestsPageAsync()
+    {
+        isLoadingHistoryPage = true;
+        try
+        {
+            int tzOffsetMinutes = (int)Math.Round(TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow).TotalMinutes);
+            var url = $"api/Dashboard/me/tests?dateFilter={Uri.EscapeDataString(selectedDateFilter)}&sortDesc={sortDateDescending}&page={historyCurrentPage}&pageSize={historyPageSize}&tzOffsetMinutes={tzOffsetMinutes}";
+            var res = await Http.GetFromJsonAsync<PagedRecentTestsDto>(url);
+            if (res != null)
+            {
+                recentTestsPage = res.Items ?? new();
+                historyFilteredCount = res.FilteredCount;
+                historyTotalCompletedCount = res.TotalCompletedCount;
+
+                if (historyCurrentPage > historyTotalPages)
+                {
+                    historyCurrentPage = historyTotalPages;
+                    historyPageInputString = historyCurrentPage.ToString();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading test history page: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingHistoryPage = false;
+        }
+    }
+
+    private async Task GoToHistoryPage(int page)
     {
         if (page >= 1 && page <= historyTotalPages)
         {
             historyCurrentPage = page;
             historyPageInputString = page.ToString();
+            await LoadCandidateRecentTestsPageAsync();
         }
     }
 
-    private void HandleHistoryPageInputKeyDown(KeyboardEventArgs e)
+    private async Task HandleHistoryPageInputKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")
         {
-            ApplyHistoryPageInput();
+            await ApplyHistoryPageInput();
         }
     }
 
-    private void ApplyHistoryPageInput()
+    private async Task ApplyHistoryPageInput()
     {
         if (int.TryParse(historyPageInputString, out int p))
         {
             p = Math.Clamp(p, 1, historyTotalPages);
-            GoToHistoryPage(p);
+            await GoToHistoryPage(p);
         }
         else
         {
@@ -1286,6 +1513,7 @@ else
             else
             {
                 dashboardData = await Http.GetFromJsonAsync<DashboardResponseDto>("api/Dashboard/me");
+                await LoadCandidateRecentTestsPageAsync();
             }
         }
         catch (Exception ex)

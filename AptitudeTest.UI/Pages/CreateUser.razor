@@ -1,6 +1,7 @@
 @page "/admin/create-user"
 @using AptitudeTest.Shared.DTOs
 @using System.Net.Http.Json
+@implements IDisposable
 @inject HttpClient Http
 @inject NavigationManager Navigation
 @attribute [Authorize(Roles = "Admin")]
@@ -22,7 +23,7 @@
         <div class="flex items-center space-x-3">
             <span class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-brand-50 text-brand border border-brand/20 flex items-center space-x-1.5">
                 <i class="ph-fill ph-users"></i>
-                <span>@allUsers.Count Total Users</span>
+                <span>@totalUsersCount Total Users</span>
             </span>
         </div>
     </div>
@@ -179,28 +180,45 @@
 
     <!-- Registered Users Section -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-        <!-- Section Header with Filters -->
+        <!-- Section Header with Search -->
         <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
                 <h2 class="text-lg font-bold text-slate-800">Registered Users</h2>
-                <p class="text-xs text-slate-500">Showing @FilteredUsers.Count() user accounts</p>
+                <p class="text-xs text-slate-500">
+                    Showing @filteredUsersCount @(string.Equals(activeRoleTab, "Admin", StringComparison.OrdinalIgnoreCase) ? "admin" : "candidate") account(s)
+                </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-                <!-- Role Filter -->
-                <select @bind="selectedRoleFilter" class="border border-slate-200 bg-white rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-brand">
-                    <option value="All">All Roles</option>
-                    <option value="Candidate">Candidates Only</option>
-                    <option value="Admin">Admins Only</option>
-                </select>
-
                 <!-- Search Input -->
                 <div class="relative">
                     <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
-                    <input type="text" @bind="searchQuery" @bind:event="oninput" placeholder="Search by email..."
-                           class="pl-9 pr-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand w-56" />
+                    <input type="text"
+                           @bind="searchQuery"
+                           @bind:event="oninput"
+                           @bind:after="OnSearchChanged"
+                           placeholder="Search by email..."
+                           class="pl-9 pr-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand w-56 sm:w-64" />
                 </div>
             </div>
+        </div>
+
+        <!-- Divided Role Tabs: Admins | Candidates -->
+        <div class="grid grid-cols-2 border-b border-slate-100 bg-slate-50/50">
+            <button type="button"
+                    @onclick='() => SwitchRoleTab("Admin")'
+                    class="py-3.5 px-4 text-xs sm:text-sm font-bold transition-all flex items-center justify-center space-x-2 border-r border-slate-100 @(activeRoleTab == "Admin" ? "bg-white text-brand border-b-2 border-b-brand shadow-2xs" : "text-slate-500 hover:text-slate-800 hover:bg-slate-50")">
+                <i class="ph-fill ph-shield-check text-base"></i>
+                <span>Admins</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold @(activeRoleTab == "Admin" ? "bg-brand-50 text-brand border border-brand/20" : "bg-slate-200/70 text-slate-600")">@adminCount</span>
+            </button>
+            <button type="button"
+                    @onclick='() => SwitchRoleTab("Candidate")'
+                    class="py-3.5 px-4 text-xs sm:text-sm font-bold transition-all flex items-center justify-center space-x-2 @(activeRoleTab == "Candidate" ? "bg-white text-brand border-b-2 border-b-brand shadow-2xs" : "text-slate-500 hover:text-slate-800 hover:bg-slate-50")">
+                <i class="ph-fill ph-student text-base"></i>
+                <span>Candidates</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold @(activeRoleTab == "Candidate" ? "bg-brand-50 text-brand border border-brand/20" : "bg-slate-200/70 text-slate-600")">@candidateCount</span>
+            </button>
         </div>
 
         <!-- Users Table -->
@@ -210,14 +228,14 @@
                 <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
             </div>
         }
-        else if (!FilteredUsers.Any())
+        else if (!pagedUsers.Any())
         {
             <div class="p-12 text-center">
                 <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
                     <i class="ph ph-users text-2xl"></i>
                 </div>
-                <h3 class="text-sm font-bold text-slate-700">No users found</h3>
-                <p class="text-xs text-slate-400 mt-1">Try adjusting your search query or role filter.</p>
+                <h3 class="text-sm font-bold text-slate-700">No @(activeRoleTab == "Admin" ? "admins" : "candidates") found</h3>
+                <p class="text-xs text-slate-400 mt-1">Try adjusting your search query or switch tabs.</p>
             </div>
         }
         else
@@ -227,19 +245,18 @@
                     <thead class="bg-slate-50 text-xs uppercase font-bold text-slate-400 border-b border-slate-100">
                         <tr>
                             <th class="px-6 py-3.5">User</th>
-                            <th class="px-6 py-3.5">Role</th>
                             <th class="px-6 py-3.5">Tenant</th>
                             <th class="px-6 py-3.5 text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @foreach (var user in FilteredUsers)
+                        @foreach (var user in pagedUsers)
                         {
                             <tr class="hover:bg-slate-50/60 transition-colors">
                                 <td class="px-6 py-4">
                                     <div class="flex items-center space-x-3">
                                         <div class="w-9 h-9 rounded-full bg-brand-50 text-brand font-bold text-xs flex items-center justify-center border border-brand/10">
-                                            @user.Email.Substring(0, 1).ToUpper()
+                                            @(string.IsNullOrEmpty(user.Email) ? "U" : user.Email.Substring(0, 1).ToUpper())
                                         </div>
                                         <div>
                                             <div class="font-semibold text-slate-800">@user.Email</div>
@@ -247,27 +264,11 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td class="px-6 py-4">
-                                    @if (string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center space-x-1">
-                                            <i class="ph-fill ph-shield-check"></i>
-                                            <span>Admin</span>
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center space-x-1">
-                                            <i class="ph-fill ph-student"></i>
-                                            <span>Candidate</span>
-                                        </span>
-                                    }
-                                </td>
                                 <td class="px-6 py-4 text-xs font-medium text-slate-600">
                                     <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">@user.TenantId</span>
                                 </td>
                                 <td class="px-6 py-4 text-right">
-                                    @if (string.Equals(user.Role, "Candidate", StringComparison.OrdinalIgnoreCase))
+                                    @if (string.Equals(activeRoleTab, "Candidate", StringComparison.OrdinalIgnoreCase))
                                     {
                                         <button @onclick='() => Navigation.NavigateTo("admin/create-test")'
                                                 class="text-xs font-semibold text-brand hover:text-brand-dark px-3 py-1.5 rounded-lg hover:bg-brand-50 border border-brand/20 transition-colors inline-flex items-center space-x-1">
@@ -285,6 +286,74 @@
                     </tbody>
                 </table>
             </div>
+
+            <!-- Lazy-Loaded Pagination Footer (10 per page) -->
+            <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row items-center justify-between gap-3">
+                @{
+                    int startUser = ((currentPage - 1) * pageSize) + 1;
+                    int endUser = Math.Min(currentPage * pageSize, filteredUsersCount);
+                }
+                <span class="text-xs text-slate-500 font-medium">
+                    Showing <span class="font-bold text-slate-700">@startUser</span> to <span class="font-bold text-slate-700">@endUser</span> of <span class="font-bold text-slate-700">@filteredUsersCount</span> @(activeRoleTab == "Admin" ? "admins" : "candidates")
+                </span>
+
+                <!-- Strict Order: First, Prev, Input Box, Next, Last -->
+                <div class="flex items-center space-x-1.5 sm:space-x-2">
+                    <!-- 1. First -->
+                    <button type="button"
+                            @onclick="() => SetPageAsync(1)"
+                            disabled="@(currentPage <= 1)"
+                            class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(currentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Go to First Page">
+                        <i class="ph ph-caret-double-left text-xs"></i>
+                        <span class="hidden sm:inline">First</span>
+                    </button>
+
+                    <!-- 2. Prev -->
+                    <button type="button"
+                            @onclick="() => SetPageAsync(currentPage - 1)"
+                            disabled="@(currentPage <= 1)"
+                            class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(currentPage <= 1 ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Previous Page">
+                        <i class="ph ph-caret-left text-xs"></i>
+                        <span class="hidden sm:inline">Prev</span>
+                    </button>
+
+                    <!-- 3. Input Box -->
+                    <div class="flex items-center space-x-1.5 px-2.5 py-1 bg-white rounded-xl border border-slate-200">
+                        <span class="text-xs text-slate-500 font-medium pl-0.5">Page</span>
+                        <input type="number"
+                               min="1"
+                               max="@totalPages"
+                               @bind="pageInputString"
+                               @bind:event="oninput"
+                               @onkeydown="HandlePageInputKeyDown"
+                               @onblur="ApplyPageInput"
+                               class="w-12 sm:w-14 text-center py-0.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-brand shadow-2xs" />
+                        <span class="text-xs text-slate-500 font-medium pr-0.5">of @totalPages</span>
+                    </div>
+
+                    <!-- 4. Next -->
+                    <button type="button"
+                            @onclick="() => SetPageAsync(currentPage + 1)"
+                            disabled="@(currentPage >= totalPages)"
+                            class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(currentPage >= totalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Next Page">
+                        <span class="hidden sm:inline">Next</span>
+                        <i class="ph ph-caret-right text-xs"></i>
+                    </button>
+
+                    <!-- 5. Last -->
+                    <button type="button"
+                            @onclick="() => SetPageAsync(totalPages)"
+                            disabled="@(currentPage >= totalPages)"
+                            class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center space-x-1 @(currentPage >= totalPages ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-brand shadow-2xs")"
+                            title="Go to Last Page">
+                        <span class="hidden sm:inline">Last</span>
+                        <i class="ph ph-caret-double-right text-xs"></i>
+                    </button>
+                </div>
+            </div>
         }
     </div>
 </div>
@@ -298,35 +367,87 @@
         TenantId = "DefaultTenant"
     };
 
-    private List<UserSummaryDto> allUsers = new();
+    private List<UserSummaryDto> pagedUsers = new();
     private bool isLoadingUsers = true;
     private bool isSubmitting = false;
     private bool showPassword = false;
     private string successMessage = "";
     private string errorMessage = "";
 
+    private string activeRoleTab = "Admin";
     private string searchQuery = "";
-    private string selectedRoleFilter = "All";
+    private int currentPage = 1;
+    private const int pageSize = 10;
+    private string pageInputString = "1";
+    private int filteredUsersCount = 0;
+    private int adminCount = 0;
+    private int candidateCount = 0;
+    private int totalUsersCount => adminCount + candidateCount;
+    private int totalPages => filteredUsersCount == 0 ? 1 : (int)Math.Ceiling((double)filteredUsersCount / pageSize);
 
-    private IEnumerable<UserSummaryDto> FilteredUsers =>
-        allUsers.Where(u =>
-            (selectedRoleFilter == "All" || string.Equals(u.Role, selectedRoleFilter, StringComparison.OrdinalIgnoreCase)) &&
-            (string.IsNullOrEmpty(searchQuery) || u.Email.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)));
+    private CancellationTokenSource? searchDebounceCts;
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadUsersAsync();
+        await LoadUsersPageAsync();
     }
 
-    private async Task LoadUsersAsync()
+    public void Dispose()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+    }
+
+    private async Task SwitchRoleTab(string role)
+    {
+        if (string.Equals(activeRoleTab, role, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        activeRoleTab = role;
+        currentPage = 1;
+        pageInputString = "1";
+        await LoadUsersPageAsync();
+    }
+
+    private async Task OnSearchChanged()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        searchDebounceCts = new CancellationTokenSource();
+        var token = searchDebounceCts.Token;
+
+        try
+        {
+            await Task.Delay(250, token);
+            if (!token.IsCancellationRequested)
+            {
+                currentPage = 1;
+                pageInputString = "1";
+                await LoadUsersPageAsync();
+            }
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task LoadUsersPageAsync()
     {
         isLoadingUsers = true;
         try
         {
-            var result = await Http.GetFromJsonAsync<List<UserSummaryDto>>("api/Admin/Users");
+            var url = $"api/Admin/users/paged?role={Uri.EscapeDataString(activeRoleTab)}&search={Uri.EscapeDataString(searchQuery ?? string.Empty)}&page={currentPage}&pageSize={pageSize}";
+            var result = await Http.GetFromJsonAsync<PagedUsersResponseDto>(url);
             if (result != null)
             {
-                allUsers = result;
+                pagedUsers = result.Items ?? new();
+                filteredUsersCount = result.FilteredCount;
+                adminCount = result.AdminCount;
+                candidateCount = result.CandidateCount;
+
+                if (currentPage > totalPages)
+                {
+                    currentPage = totalPages;
+                    pageInputString = currentPage.ToString();
+                }
             }
         }
         catch (Exception ex)
@@ -336,6 +457,37 @@
         finally
         {
             isLoadingUsers = false;
+        }
+    }
+
+    private async Task SetPageAsync(int page)
+    {
+        if (page >= 1 && page <= totalPages)
+        {
+            currentPage = page;
+            pageInputString = page.ToString();
+            await LoadUsersPageAsync();
+        }
+    }
+
+    private async Task HandlePageInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await ApplyPageInput();
+        }
+    }
+
+    private async Task ApplyPageInput()
+    {
+        if (int.TryParse(pageInputString, out int p))
+        {
+            p = Math.Clamp(p, 1, totalPages);
+            await SetPageAsync(p);
+        }
+        else
+        {
+            pageInputString = currentPage.ToString();
         }
     }
 
@@ -373,7 +525,10 @@
                 var createdRole = newUser.Role;
                 successMessage = $"Successfully registered {createdRole} account for {createdEmail}!";
                 ResetForm();
-                await LoadUsersAsync();
+                activeRoleTab = string.Equals(createdRole, "Admin", StringComparison.OrdinalIgnoreCase) ? "Admin" : "Candidate";
+                currentPage = 1;
+                pageInputString = "1";
+                await LoadUsersPageAsync();
             }
             else
             {

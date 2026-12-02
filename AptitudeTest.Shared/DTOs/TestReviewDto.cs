@@ -24,6 +24,7 @@ namespace AptitudeTest.Shared.DTOs
         public int MaxWarnings { get; set; }
         public bool IntegrityDisqualified { get; set; }
         public DateTime? CompletedAt { get; set; }
+        public bool AnswersNotRecorded { get; set; } = false;
         public List<TestIntegrityEventSummaryDto> IntegrityEvents { get; set; } = new();
         public List<TestReviewQuestionDto> Questions { get; set; } = new();
     }

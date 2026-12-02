@@ -18,7 +18,6 @@
         }
         <div class="min-w-0">
             <h3 class="text-sm font-bold text-brand-dark truncate" title="@ProfileState.DisplayName">@ProfileState.DisplayName</h3>
-            <p class="text-xs text-gray-500 mt-0.5 truncate">@ProfileState.RoleText • @levelText</p>
         </div>
     </div>
 
@@ -93,8 +92,6 @@
 </div>
 
 @code {
-    private string levelText = "Level 1";
-
     protected override async Task OnInitializedAsync()
     {
         ProfileState.OnChange += OnProfileChanged;

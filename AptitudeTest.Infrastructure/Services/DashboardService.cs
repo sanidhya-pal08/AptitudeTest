@@ -19,175 +19,157 @@ namespace AptitudeTest.Infrastructure.Services
             _context = context;
         }
 
+        private static string ParseTopicsDisplay(string? topicsJson)
+        {
+            if (string.IsNullOrWhiteSpace(topicsJson)) return "General Aptitude";
+            try
+            {
+                var topics = JsonSerializer.Deserialize<List<string>>(topicsJson);
+                if (topics != null && topics.Any())
+                {
+                    return string.Join(", ", topics);
+                }
+            }
+            catch
+            {
+                return topicsJson.Trim('[', ']', '"');
+            }
+            return topicsJson.Trim('[', ']', '"');
+        }
+
+        private static string ParseDominantDifficulty(string? difficultyDistribution)
+        {
+            if (string.IsNullOrEmpty(difficultyDistribution)) return "Medium";
+            int e = 0, m = 0, h = 0;
+            foreach (var part in difficultyDistribution.Split(','))
+            {
+                var kv = part.Trim().Split(':');
+                if (kv.Length == 2 && int.TryParse(kv[1], out int val))
+                {
+                    if (kv[0].Equals("E", StringComparison.OrdinalIgnoreCase)) e = val;
+                    else if (kv[0].Equals("M", StringComparison.OrdinalIgnoreCase)) m = val;
+                    else if (kv[0].Equals("H", StringComparison.OrdinalIgnoreCase)) h = val;
+                }
+            }
+            if (h >= m && h >= e && h > 0) return "Hard";
+            if (e >= m && e >= h && e > 0) return "Easy";
+            return "Medium";
+        }
+
+        private static RecentTestDto MapToRecentTestDto(AptitudeTest.Domain.Entities.Test t) => new()
+        {
+            TestId = t.Id,
+            Date = t.CompletedAt ?? t.StartedAt ?? (t.CreatedAt != default ? t.CreatedAt : DateTime.UtcNow),
+            Topics = ParseTopicsDisplay(t.TopicsIncluded),
+            DominantDifficulty = ParseDominantDifficulty(t.DifficultyDistribution),
+            Score = t.OverallScore ?? 0m,
+            TotalQuestions = t.NumberOfQuestions,
+            TimeTaken = t.ElapsedTime,
+            TimeLimitMinutes = t.TimeLimitMinutes,
+            IsAutoSubmitted = t.IsAutoSubmitted
+        };
+
         public async Task<DashboardResponseDto> GetCandidateDashboardAsync(Guid candidateUserId)
         {
-            // 1. Fetch all completed tests for this candidate to calculate accurate lifetime statistics
-            var allCompletedTests = await _context.Tests
-                .Where(t => t.UserId == candidateUserId && t.Status == AptitudeTest.Shared.Enums.TestStatus.Completed)
-                .OrderByDescending(t => t.CompletedAt ?? t.StartedAt)
+            var completedQuery = _context.Tests
+                .AsNoTracking()
+                .Where(t => t.UserId == candidateUserId && t.Status == AptitudeTest.Shared.Enums.TestStatus.Completed);
+
+            // 1. Aggregate summary metrics directly in SQL without loading every test row
+            int totalCompletedCount = await completedQuery.CountAsync();
+            int totalQuestionsSolved = totalCompletedCount > 0
+                ? await completedQuery.SumAsync(t => t.NumberOfQuestions)
+                : 0;
+
+            decimal? rawAvg = await completedQuery
+                .Where(t => t.PercentageScore.HasValue)
+                .AverageAsync(t => t.PercentageScore);
+            decimal averageScore = rawAvg.HasValue ? Math.Round(rawAvg.Value, 1) : 0.0m;
+
+            // 2. Fetch only the 6 most recent tests for the mini score bar chart & score trend
+            var latestSix = await completedQuery
+                .OrderByDescending(t => t.CompletedAt ?? t.StartedAt ?? t.CreatedAt)
                 .ThenByDescending(t => t.Id)
+                .Take(6)
                 .ToListAsync();
 
-            // 2. Active / Pending test check (either an InProgress test or an unstarted TestConfiguration)
+            decimal scoreTrend = 0.0m;
+            if (latestSix.Count >= 2 && latestSix[0].PercentageScore.HasValue && latestSix[1].PercentageScore.HasValue)
+            {
+                scoreTrend = Math.Round(latestSix[0].PercentageScore!.Value - latestSix[1].PercentageScore!.Value, 1);
+            }
+
+            // 3. Active / Pending test check
             var activeTest = await _context.Tests
+                .AsNoTracking()
                 .OrderByDescending(t => t.StartedAt ?? t.CreatedAt)
                 .FirstOrDefaultAsync(t => t.UserId == candidateUserId && t.Status != AptitudeTest.Shared.Enums.TestStatus.Completed);
 
             var pendingConfig = activeTest == null
                 ? await _context.TestConfigurations
+                    .AsNoTracking()
                     .OrderByDescending(tc => tc.CreatedAt)
                     .FirstOrDefaultAsync(tc => tc.CandidateUserId == candidateUserId && tc.GeneratedTestId == null)
                 : null;
 
-            // 3. Actual total questions solved
-            int totalQuestionsSolved = allCompletedTests.Sum(t => t.NumberOfQuestions);
-
-            // 4. Actual difficulty distribution percentages across completed tests
-            int easyCount = 0;
-            int mediumCount = 0;
-            int hardCount = 0;
-
+            // 4. Difficulty distribution via SQL GroupBy
+            int easyCount = 0, mediumCount = 0, hardCount = 0;
             if (totalQuestionsSolved > 0)
             {
-                var completedTestIds = allCompletedTests.Select(t => t.Id).ToList();
-                var questionDifficulties = await _context.TestQuestions
-                    .Where(tq => completedTestIds.Contains(tq.TestId))
-                    .Select(tq => tq.Question.Difficulty)
+                var diffGroups = await _context.TestQuestions
+                    .AsNoTracking()
+                    .Where(tq => tq.Test.UserId == candidateUserId && tq.Test.Status == AptitudeTest.Shared.Enums.TestStatus.Completed)
+                    .GroupBy(tq => tq.Question.Difficulty)
+                    .Select(g => new { Difficulty = g.Key, Count = g.Count() })
                     .ToListAsync();
 
-                if (questionDifficulties.Any())
-                {
-                    easyCount = questionDifficulties.Count(d => d == AptitudeTest.Shared.Enums.Difficulty.Easy);
-                    mediumCount = questionDifficulties.Count(d => d == AptitudeTest.Shared.Enums.Difficulty.Medium);
-                    hardCount = questionDifficulties.Count(d => d == AptitudeTest.Shared.Enums.Difficulty.Hard);
-                }
+                easyCount = diffGroups.FirstOrDefault(g => g.Difficulty == AptitudeTest.Shared.Enums.Difficulty.Easy)?.Count ?? 0;
+                mediumCount = diffGroups.FirstOrDefault(g => g.Difficulty == AptitudeTest.Shared.Enums.Difficulty.Medium)?.Count ?? 0;
+                hardCount = diffGroups.FirstOrDefault(g => g.Difficulty == AptitudeTest.Shared.Enums.Difficulty.Hard)?.Count ?? 0;
             }
 
             int easyPercentage = totalQuestionsSolved > 0 ? (int)Math.Round((double)easyCount / totalQuestionsSolved * 100) : 0;
             int mediumPercentage = totalQuestionsSolved > 0 ? (int)Math.Round((double)mediumCount / totalQuestionsSolved * 100) : 0;
             int hardPercentage = totalQuestionsSolved > 0 ? (int)Math.Round((double)hardCount / totalQuestionsSolved * 100) : 0;
 
-            // 5. Actual average percentage score & score trend
-            decimal averageScore = allCompletedTests.Any(t => t.PercentageScore.HasValue)
-                ? Math.Round(allCompletedTests.Where(t => t.PercentageScore.HasValue).Average(t => t.PercentageScore!.Value), 1)
-                : 0.0m;
-
-            decimal scoreTrend = 0.0m;
-            if (allCompletedTests.Count >= 2 && allCompletedTests[0].PercentageScore.HasValue && allCompletedTests[1].PercentageScore.HasValue)
-            {
-                scoreTrend = Math.Round(allCompletedTests[0].PercentageScore!.Value - allCompletedTests[1].PercentageScore!.Value, 1);
-            }
-
-            // 6. Actual Global Rank calculation among registered candidates
-            var allProfiles = await _context.CandidateProfiles
+            // 5. Global Rank calculation (lightweight UserId projection only)
+            var rankedProfileIds = await _context.CandidateProfiles
+                .AsNoTracking()
                 .OrderByDescending(p => p.Points)
                 .ThenByDescending(p => p.Accuracy)
+                .Select(p => p.UserId)
                 .ToListAsync();
 
-            int totalCandidates = allProfiles.Count;
+            int totalCandidates = rankedProfileIds.Count;
             int globalRankPercentage = 0;
 
-            if (allCompletedTests.Any() && totalCandidates > 0)
+            if (totalCompletedCount > 0 && totalCandidates > 0)
             {
-                int candidateIndex = allProfiles.FindIndex(p => p.UserId == candidateUserId);
+                int candidateIndex = rankedProfileIds.IndexOf(candidateUserId);
                 int rank = candidateIndex >= 0 ? candidateIndex + 1 : totalCandidates;
                 globalRankPercentage = (int)Math.Max(1, Math.Ceiling((double)rank / totalCandidates * 100));
             }
 
-            // 7. Recent Tests (actual tests, ordered newest first)
-            var recentTests = allCompletedTests.Select(t =>
-            {
-                string topicsDisplay = "General Aptitude";
-                if (!string.IsNullOrWhiteSpace(t.TopicsIncluded))
-                {
-                    try
-                    {
-                        var topics = JsonSerializer.Deserialize<List<string>>(t.TopicsIncluded);
-                        if (topics != null && topics.Any())
-                        {
-                            topicsDisplay = string.Join(", ", topics);
-                        }
-                    }
-                    catch
-                    {
-                        topicsDisplay = t.TopicsIncluded.Trim('[', ']', '"');
-                    }
-                }
-
-                string dominantDiff = "Medium";
-                if (!string.IsNullOrEmpty(t.DifficultyDistribution))
-                {
-                    int e = 0, m = 0, h = 0;
-                    var parts = t.DifficultyDistribution.Split(',');
-                    foreach (var part in parts)
-                    {
-                        var kv = part.Trim().Split(':');
-                        if (kv.Length == 2 && int.TryParse(kv[1], out int val))
-                        {
-                            if (kv[0].Equals("E", StringComparison.OrdinalIgnoreCase)) e = val;
-                            else if (kv[0].Equals("M", StringComparison.OrdinalIgnoreCase)) m = val;
-                            else if (kv[0].Equals("H", StringComparison.OrdinalIgnoreCase)) h = val;
-                        }
-                    }
-                    if (h >= m && h >= e && h > 0) dominantDiff = "Hard";
-                    else if (e >= m && e >= h && e > 0) dominantDiff = "Easy";
-                    else dominantDiff = "Medium";
-                }
-
-                var testDate = t.CompletedAt ?? t.StartedAt ?? DateTime.UtcNow;
-                return new RecentTestDto
-                {
-                    TestId = t.Id,
-                    Date = testDate,
-                    Topics = topicsDisplay,
-                    DominantDifficulty = dominantDiff,
-                    Score = t.OverallScore ?? 0m,
-                    TotalQuestions = t.NumberOfQuestions,
-                    TimeTaken = t.ElapsedTime,
-                    TimeLimitMinutes = t.TimeLimitMinutes,
-                    IsAutoSubmitted = t.IsAutoSubmitted
-                };
-            })
-            .OrderByDescending(t => t.Date)
-            .ToList();
+            // 6. Recent 6 tests for mini chart bars only (full history is lazy-loaded via paged endpoint)
+            var chartTests = latestSix.Select(MapToRecentTestDto).ToList();
 
             RecentTestDto? pendingDetails = null;
             if (activeTest != null)
             {
-                string tDisplay = "General Aptitude";
-                if (!string.IsNullOrWhiteSpace(activeTest.TopicsIncluded))
-                {
-                    try
-                    {
-                        var ts = JsonSerializer.Deserialize<List<string>>(activeTest.TopicsIncluded);
-                        if (ts != null && ts.Any()) tDisplay = string.Join(", ", ts);
-                    }
-                    catch { tDisplay = activeTest.TopicsIncluded.Trim('[', ']', '"'); }
-                }
                 pendingDetails = new RecentTestDto
                 {
                     TestId = activeTest.Id,
-                    Topics = tDisplay,
+                    Topics = ParseTopicsDisplay(activeTest.TopicsIncluded),
                     TotalQuestions = activeTest.NumberOfQuestions,
                     TimeLimitMinutes = activeTest.TimeLimitMinutes
                 };
             }
             else if (pendingConfig != null)
             {
-                string tDisplay = "General Aptitude";
-                if (!string.IsNullOrWhiteSpace(pendingConfig.TopicsJson))
-                {
-                    try
-                    {
-                        var ts = JsonSerializer.Deserialize<List<string>>(pendingConfig.TopicsJson);
-                        if (ts != null && ts.Any()) tDisplay = string.Join(", ", ts);
-                    }
-                    catch { tDisplay = pendingConfig.TopicsJson.Trim('[', ']', '"'); }
-                }
                 pendingDetails = new RecentTestDto
                 {
                     TestId = pendingConfig.Id,
-                    Topics = tDisplay,
+                    Topics = ParseTopicsDisplay(pendingConfig.TopicsJson),
                     TotalQuestions = pendingConfig.TotalQuestions,
                     TimeLimitMinutes = pendingConfig.TimeLimitMinutes
                 };
@@ -206,7 +188,62 @@ namespace AptitudeTest.Infrastructure.Services
                 ScoreTrend = scoreTrend,
                 GlobalRankPercentage = globalRankPercentage,
                 TotalCandidates = totalCandidates,
-                RecentTests = recentTests
+                RecentTests = chartTests
+            };
+        }
+
+        public async Task<PagedRecentTestsDto> GetCandidateTestHistoryPagedAsync(
+            Guid candidateUserId,
+            string dateFilter,
+            bool sortDesc,
+            int page,
+            int pageSize,
+            int tzOffsetMinutes)
+        {
+            var safePageSize = Math.Clamp(pageSize, 1, 50);
+
+            var baseQuery = _context.Tests
+                .AsNoTracking()
+                .Where(t => t.UserId == candidateUserId && t.Status == AptitudeTest.Shared.Enums.TestStatus.Completed);
+
+            int totalCompletedCount = await baseQuery.CountAsync();
+
+            var localNow = DateTime.UtcNow.AddMinutes(tzOffsetMinutes);
+            var utcTodayStart = localNow.Date.AddMinutes(-tzOffsetMinutes);
+
+            IQueryable<AptitudeTest.Domain.Entities.Test> filteredQuery = dateFilter switch
+            {
+                "Today" => baseQuery.Where(t =>
+                    (t.CompletedAt ?? t.StartedAt ?? t.CreatedAt) >= utcTodayStart &&
+                    (t.CompletedAt ?? t.StartedAt ?? t.CreatedAt) < utcTodayStart.AddDays(1)),
+                "Past7Days" => baseQuery.Where(t =>
+                    (t.CompletedAt ?? t.StartedAt ?? t.CreatedAt) >= utcTodayStart.AddDays(-7)),
+                "Past30Days" => baseQuery.Where(t =>
+                    (t.CompletedAt ?? t.StartedAt ?? t.CreatedAt) >= utcTodayStart.AddDays(-30)),
+                "ThisYear" => baseQuery.Where(t =>
+                    (t.CompletedAt ?? t.StartedAt ?? t.CreatedAt) >= new DateTime(localNow.Year, 1, 1).AddMinutes(-tzOffsetMinutes) &&
+                    (t.CompletedAt ?? t.StartedAt ?? t.CreatedAt) < new DateTime(localNow.Year + 1, 1, 1).AddMinutes(-tzOffsetMinutes)),
+                _ => baseQuery
+            };
+
+            int filteredCount = await filteredQuery.CountAsync();
+            int totalPages = Math.Max(1, (int)Math.Ceiling((double)filteredCount / safePageSize));
+            int safePage = Math.Clamp(page, 1, totalPages);
+
+            var orderedQuery = sortDesc
+                ? filteredQuery.OrderByDescending(t => t.CompletedAt ?? t.StartedAt ?? t.CreatedAt).ThenByDescending(t => t.Id)
+                : filteredQuery.OrderBy(t => t.CompletedAt ?? t.StartedAt ?? t.CreatedAt).ThenBy(t => t.Id);
+
+            var pagedEntities = await orderedQuery
+                .Skip((safePage - 1) * safePageSize)
+                .Take(safePageSize)
+                .ToListAsync();
+
+            return new PagedRecentTestsDto
+            {
+                Items = pagedEntities.Select(MapToRecentTestDto).ToList(),
+                FilteredCount = filteredCount,
+                TotalCompletedCount = totalCompletedCount
             };
         }
     }

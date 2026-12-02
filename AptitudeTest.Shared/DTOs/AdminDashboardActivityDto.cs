@@ -29,6 +29,8 @@ namespace AptitudeTest.Shared.DTOs
         public decimal Accuracy { get; set; }
         public int TestsCompleted { get; set; }
         public int TestsAssigned { get; set; }
+        public int AttemptedCount { get; set; }
+        public int UnattemptedCount { get; set; }
         public decimal? AverageScore { get; set; }
         public List<CandidateTestRecordDto> Tests { get; set; } = new();
     }
