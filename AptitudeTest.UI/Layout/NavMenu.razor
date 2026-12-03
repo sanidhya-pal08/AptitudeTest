@@ -3,39 +3,54 @@
 @inject UserProfileStateService ProfileState
 @using System.Security.Claims
 
-<div class="w-64 h-screen flex flex-col bg-brand-sidebar border-r border-gray-100 flex-shrink-0">
+@if (IsMobileOpen)
+{
+    <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 lg:hidden animate-fade-in"
+         @onclick="CloseDrawerAsync"></div>
+}
+
+<aside class="fixed inset-y-0 left-0 z-50 w-64 max-w-[82vw] h-dvh lg:h-screen flex flex-col bg-brand-sidebar border-r border-gray-100 flex-shrink-0 transform transition-transform duration-200 ease-out lg:static lg:translate-x-0 @(IsMobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full invisible pointer-events-none lg:visible lg:pointer-events-auto")">
     <!-- User Profile Area -->
-    <div class="p-6 flex items-center space-x-3 mt-4">
-        @if (!string.IsNullOrEmpty(ProfileState.CustomAvatar))
-        {
-            <img src="@ProfileState.CustomAvatar" class="w-12 h-12 rounded-full object-cover shadow-sm border border-slate-200 flex-shrink-0" alt="Profile" />
-        }
-        else
-        {
-            <div class="w-12 h-12 rounded-full @ProfileState.SelectedPresetGradient text-white font-bold text-sm flex items-center justify-center shadow-sm flex-shrink-0">
-                @ProfileState.Initials
+    <div class="p-5 sm:p-6 flex items-center justify-between gap-3 mt-1 lg:mt-4">
+        <div class="flex items-center space-x-3 min-w-0">
+            @if (!string.IsNullOrEmpty(ProfileState.CustomAvatar))
+            {
+                <img src="@ProfileState.CustomAvatar" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover shadow-sm border border-slate-200 flex-shrink-0" alt="Profile" />
+            }
+            else
+            {
+                <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-full @ProfileState.SelectedPresetGradient text-white font-bold text-sm flex items-center justify-center shadow-sm flex-shrink-0">
+                    @ProfileState.Initials
+                </div>
+            }
+            <div class="min-w-0">
+                <h3 class="text-sm font-bold text-brand-dark truncate" title="@ProfileState.DisplayName">@ProfileState.DisplayName</h3>
             </div>
-        }
-        <div class="min-w-0">
-            <h3 class="text-sm font-bold text-brand-dark truncate" title="@ProfileState.DisplayName">@ProfileState.DisplayName</h3>
         </div>
+
+        <button type="button"
+                @onclick="CloseDrawerAsync"
+                class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+                aria-label="Close navigation menu">
+            <i class="ph ph-x text-lg"></i>
+        </button>
     </div>
 
     <!-- Navigation Links -->
-    <nav class="flex-1 px-4 space-y-2 mt-4 font-medium text-gray-600">
-        <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="" Match="NavLinkMatch.All" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+    <nav class="flex-1 px-4 space-y-2 mt-2 sm:mt-4 font-medium text-gray-600 overflow-y-auto">
+        <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="" Match="NavLinkMatch.All" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
             <i class="ph ph-house text-xl"></i>
             <span>Home</span>
         </NavLink>
         
         <AuthorizeView Roles="Candidate">
             <Authorized>
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="dashboard" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="dashboard" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-squares-four text-xl"></i>
                     <span>Dashboard</span>
                 </NavLink>
 
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="tests" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="tests" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-pencil-simple text-xl"></i>
                     <span>Take Test</span>
                 </NavLink>
@@ -44,54 +59,65 @@
 
         <AuthorizeView Roles="Admin">
             <Authorized>
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="dashboard" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="dashboard" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-squares-four text-xl"></i>
                     <span>Dashboard</span>
                 </NavLink>
 
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="question-bank" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="question-bank" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-books text-xl"></i>
                     <span>Question Bank</span>
                 </NavLink>
 
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin/create-user" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin/create-user" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-user-plus text-xl"></i>
                     <span>Create User</span>
                 </NavLink>
 
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin/create-test" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="admin/create-test" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
                     <i class="ph ph-plus-circle text-xl"></i>
                     <span>Assign Test</span>
                 </NavLink>
             </Authorized>
         </AuthorizeView>
 
-        <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="settings" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
+        <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 hover:text-brand transition-colors" href="settings" ActiveClass="bg-brand text-white hover:bg-brand hover:text-white shadow-md">
             <i class="ph ph-gear text-xl"></i>
             <span>Settings</span>
         </NavLink>
     </nav>
     
     <!-- Logout / Bottom Section -->
-    <div class="p-4 mb-4">
+    <div class="p-4 mb-2 sm:mb-4">
         <AuthorizeView>
             <Authorized>
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-red-50 text-red-500 transition-colors cursor-pointer" href="logout">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-red-50 text-red-500 transition-colors cursor-pointer" href="logout">
                     <i class="ph ph-sign-out text-xl"></i>
                     <span>Sign Out</span>
                 </NavLink>
             </Authorized>
             <NotAuthorized>
-                <NavLink class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 text-brand transition-colors" href="login">
+                <NavLink @onclick="CloseDrawerAsync" class="flex items-center space-x-3 px-4 py-3 rounded-full hover:bg-brand-50 text-brand transition-colors" href="login">
                     <i class="ph ph-sign-in text-xl"></i>
                     <span>Sign In</span>
                 </NavLink>
             </NotAuthorized>
         </AuthorizeView>
     </div>
-</div>
+</aside>
 
 @code {
+    [Parameter] public bool IsMobileOpen { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private async Task CloseDrawerAsync()
+    {
+        if (IsMobileOpen && OnClose.HasDelegate)
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         ProfileState.OnChange += OnProfileChanged;

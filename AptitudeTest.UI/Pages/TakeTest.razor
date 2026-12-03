@@ -13,40 +13,40 @@
 
 @if (isLoading)
 {
-    <div class="h-screen flex items-center justify-center bg-slate-50">
+    <div class="min-h-screen flex items-center justify-center bg-slate-50">
         <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-brand"></div>
     </div>
 }
 else if (isSubmitted && result != null)
 {
-    <div class="h-screen flex items-center justify-center bg-slate-50 p-4">
-        <div class="bg-white max-w-lg w-full rounded-2xl shadow-xl overflow-hidden animate-fade-in">
+    <div class="min-h-screen flex items-center justify-center bg-slate-50 p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white max-w-lg w-full rounded-2xl shadow-xl overflow-hidden animate-fade-in my-4">
             @if (result.SubmissionReason == "IntegrityViolation" || result.IntegrityDisqualified)
             {
-                <div class="bg-rose-600 text-white p-8 text-center">
-                    <i class="ph ph-shield-warning text-6xl mb-3"></i>
-                    <h2 class="text-3xl font-bold">Assessment Disqualified</h2>
-                    <p class="text-rose-100 text-sm mt-1">Submitted automatically due to repeated integrity violations.</p>
+                <div class="bg-rose-600 text-white p-6 sm:p-8 text-center">
+                    <i class="ph ph-shield-warning text-5xl sm:text-6xl mb-3"></i>
+                    <h2 class="text-2xl sm:text-3xl font-bold">Assessment Disqualified</h2>
+                    <p class="text-rose-100 text-xs sm:text-sm mt-1">Submitted automatically due to repeated integrity violations.</p>
                 </div>
             }
             else if (result.IsAutoSubmitted)
             {
-                <div class="bg-amber-600 text-white p-8 text-center">
-                    <i class="ph ph-clock-countdown text-6xl mb-3"></i>
-                    <h2 class="text-3xl font-bold">Time's Up!</h2>
-                    <p class="text-amber-100 text-sm mt-1">Your assessment was automatically submitted when time expired.</p>
+                <div class="bg-amber-600 text-white p-6 sm:p-8 text-center">
+                    <i class="ph ph-clock-countdown text-5xl sm:text-6xl mb-3"></i>
+                    <h2 class="text-2xl sm:text-3xl font-bold">Time's Up!</h2>
+                    <p class="text-amber-100 text-xs sm:text-sm mt-1">Your assessment was automatically submitted when time expired.</p>
                 </div>
             }
             else
             {
-                <div class="bg-brand text-white p-8 text-center">
-                    <i class="ph ph-check-circle text-6xl mb-4"></i>
-                    <h2 class="text-3xl font-bold">Test Completed!</h2>
-                    <p class="text-brand-100 text-sm mt-1">Your assessment has been submitted and graded.</p>
+                <div class="bg-brand text-white p-6 sm:p-8 text-center">
+                    <i class="ph ph-check-circle text-5xl sm:text-6xl mb-4"></i>
+                    <h2 class="text-2xl sm:text-3xl font-bold">Test Completed!</h2>
+                    <p class="text-brand-100 text-xs sm:text-sm mt-1">Your assessment has been submitted and graded.</p>
                 </div>
             }
 
-            <div class="p-8 space-y-6">
+            <div class="p-5 sm:p-8 space-y-4 sm:space-y-6">
                 @if (result.IntegrityDisqualified || result.WarningCount > 0)
                 {
                     <div class="flex justify-between items-center py-3 border-b border-rose-100 bg-rose-50/50 px-3 -mx-3 rounded-xl">
@@ -94,71 +94,78 @@ else if (isSubmitted && result != null)
 }
 else if (testData != null && currentQuestion != null)
 {
-    <div class="w-full h-screen bg-slate-50 flex flex-col font-sans overflow-hidden @(isFullscreenExitOverlayVisible ? "filter blur-md pointer-events-none select-none" : "")">
+    <div class="w-full min-h-screen lg:h-screen bg-slate-50 flex flex-col font-sans overflow-x-hidden lg:overflow-hidden @(isFullscreenExitOverlayVisible ? "filter blur-md pointer-events-none select-none" : "")">
         <!-- Top Navigation Bar -->
-        <header class="w-full bg-white h-16 border-b border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-40">
-            <div class="flex items-center space-x-4">
-                <div class="text-2xl font-bold text-brand tracking-tight">EduAptitude</div>
+        <header class="w-full bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 flex-shrink-0 z-40 sticky top-0 lg:static">
+            <div class="flex items-center space-x-2.5 order-1">
+                <div class="text-lg sm:text-2xl font-bold text-brand tracking-tight">EduAptitude</div>
             </div>
             
-            <div class="flex flex-1 max-w-2xl mx-8 items-center space-x-6">
+            <div class="flex items-center space-x-2 sm:space-x-3 order-2 sm:order-3">
                 <!-- Countdown Timer -->
-                <div class="flex items-center space-x-2 px-3.5 py-1.5 rounded-xl border text-sm font-semibold transition-all @TimerBadgeClass">
-                    <i class="ph ph-clock-countdown text-lg @(remainingTime.TotalSeconds <= 60 && remainingTime.TotalSeconds > 0 ? "animate-spin text-rose-600" : "")"></i>
+                <div class="flex items-center space-x-1.5 sm:space-x-2 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all @TimerBadgeClass">
+                    <i class="ph ph-clock-countdown text-base sm:text-lg @(remainingTime.TotalSeconds <= 60 && remainingTime.TotalSeconds > 0 ? "animate-spin text-rose-600" : "")"></i>
                     <span class="tracking-wider">@FormattedRemainingTime</span>
                 </div>
 
-                <!-- Progress Bar -->
-                <div class="flex-1 flex items-center space-x-4">
-                    <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
-                        <div class="h-full bg-brand rounded-full transition-all duration-300" style="width: @((AnsweredCount * 100) / Math.Max(1, testData.Questions.Count))%"></div>
-                    </div>
-                    <span class="text-xs font-semibold text-slate-500 whitespace-nowrap">Q @currentQuestion.DisplayOrder of @testData.Questions.Count</span>
-                </div>
-            </div>
+                <!-- Mobile/Tablet Navigator Toggle -->
+                <button type="button"
+                        @onclick="() => isPaletteOpen = !isPaletteOpen"
+                        class="lg:hidden px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-brand-50 text-slate-700 text-xs font-bold flex items-center space-x-1.5 transition-colors"
+                        title="Open Question Navigator">
+                    <i class="ph ph-squares-four text-base text-brand"></i>
+                    <span>@AnsweredCount/@testData.Questions.Count</span>
+                </button>
 
-            <!-- User Profile Avatar in Header -->
-            <div class="flex items-center space-x-4">
+                <!-- User Profile Avatar in Header -->
                 @if (!string.IsNullOrEmpty(ProfileState?.CustomAvatar))
                 {
-                    <img src="@ProfileState.CustomAvatar" class="w-10 h-10 rounded-full object-cover border border-slate-200 shadow-sm" alt="User Avatar" />
+                    <img src="@ProfileState.CustomAvatar" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full object-cover border border-slate-200 shadow-sm" alt="User Avatar" />
                 }
                 else
                 {
-                    <div class="w-10 h-10 @(ProfileState?.SelectedPresetGradient ?? "bg-brand") text-white rounded-full flex items-center justify-center font-bold text-sm shadow-sm">
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 @(ProfileState?.SelectedPresetGradient ?? "bg-brand") text-white rounded-full flex items-center justify-center font-bold text-xs sm:text-sm shadow-sm">
                         @(ProfileState?.Initials ?? "U")
                     </div>
                 }
             </div>
+
+            <!-- Progress Bar -->
+            <div class="order-3 w-full sm:order-2 sm:flex-1 sm:max-w-xl flex items-center space-x-3 sm:space-x-4 sm:mx-4">
+                <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div class="h-full bg-brand rounded-full transition-all duration-300" style="width: @((AnsweredCount * 100) / Math.Max(1, testData.Questions.Count))%"></div>
+                </div>
+                <span class="text-[11px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap">Q @currentQuestion.DisplayOrder of @testData.Questions.Count</span>
+            </div>
         </header>
 
         <!-- Main Content Layout -->
-        <main class="w-full flex-1 flex overflow-hidden">
+        <main class="w-full flex-1 flex min-w-0 lg:overflow-hidden">
             <!-- Left Side: Question Area & Footer -->
-            <div class="flex-1 flex flex-col min-w-0 bg-slate-50 h-full">
-                <div class="flex-1 overflow-y-auto p-8">
+            <div class="flex-1 flex flex-col min-w-0 bg-slate-50 lg:h-full">
+                <div class="flex-1 lg:overflow-y-auto p-4 sm:p-6 lg:p-8">
                     <div class="w-full max-w-4xl mx-auto">
                         
                         <!-- Navigation Feedback Banner (Reorder/Status Alert) -->
                         @if (!string.IsNullOrEmpty(navigationFeedback))
                         {
-                            <div class="mb-5 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-800 flex items-center justify-between animate-fade-in shadow-sm">
+                            <div class="mb-5 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-800 flex items-center justify-between gap-2 animate-fade-in shadow-sm">
                                 <div class="flex items-center space-x-2">
-                                    <i class="ph ph-info text-base text-amber-600"></i>
+                                    <i class="ph ph-info text-base text-amber-600 flex-shrink-0"></i>
                                     <span>@navigationFeedback</span>
                                 </div>
-                                <button type="button" @onclick="() => navigationFeedback = null" class="text-amber-500 hover:text-amber-700">
+                                <button type="button" @onclick="() => navigationFeedback = null" class="text-amber-500 hover:text-amber-700 flex-shrink-0">
                                     <i class="ph ph-x text-sm"></i>
                                 </button>
                             </div>
                         }
 
-                        <div class="flex justify-between items-start mb-2">
-                            <div>
-                                <h1 class="text-3xl font-bold text-slate-900">@currentQuestionTopic</h1>
-                                <p class="text-slate-500 mt-1">@currentQuestionSubTopic</p>
+                        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 mb-4">
+                            <div class="min-w-0">
+                                <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold text-slate-900 break-words">@currentQuestionTopic</h1>
+                                <p class="text-xs sm:text-sm text-slate-500 mt-1 break-words">@currentQuestionSubTopic</p>
                             </div>
-                            <div class="flex items-center space-x-2.5">
+                            <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
                                 <span class="px-3 py-1.5 border border-indigo-200 text-brand-dark bg-indigo-50 rounded-xl text-xs font-bold tracking-wide">
                                     @currentQuestion.Difficulty
                                 </span>
@@ -184,8 +191,8 @@ else if (testData != null && currentQuestion != null)
                         </div>
 
                         <!-- Question Card -->
-                        <div @key="currentQuestion.QuestionId" class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mb-6 transition-all select-none">
-                            <p class="text-lg text-slate-800 leading-relaxed mb-6">
+                        <div @key="currentQuestion.QuestionId" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm mb-5 sm:mb-6 transition-all select-none">
+                            <p class="text-base sm:text-lg text-slate-800 leading-relaxed mb-4 sm:mb-6 break-words">
                                 <span class="font-bold text-slate-900">Question @currentQuestion.DisplayOrder:</span> <MathText Text="@currentQuestion.QuestionText" />
                             </p>
 
@@ -323,20 +330,30 @@ else if (testData != null && currentQuestion != null)
                 </div>
 
                 <!-- Bottom Navigation Bar -->
-                <footer class="w-full bg-white h-20 border-t border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-30">
+                <footer class="w-full bg-white py-2.5 sm:py-0 sm:h-20 border-t border-slate-200 flex items-center justify-between gap-1.5 sm:gap-2 px-3 sm:px-6 lg:px-8 flex-shrink-0 z-30 sticky bottom-0 lg:static">
                     <button type="button" 
                             @onclick="PreviousQuestion" 
                             disabled="@(currentIndex == 0)" 
-                            class="px-6 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 transition-colors flex items-center space-x-2 disabled:opacity-50 disabled:hover:bg-white">
+                            class="px-3 sm:px-6 py-2 sm:py-2.5 rounded-lg border border-slate-300 text-slate-700 text-xs sm:text-sm font-medium hover:bg-slate-50 transition-colors flex items-center space-x-1 sm:space-x-2 disabled:opacity-50 disabled:hover:bg-white flex-shrink-0">
                         <i class="ph ph-caret-left"></i>
-                        <span>Previous</span>
+                        <span class="hidden sm:inline">Previous</span>
+                        <span class="sm:hidden">Prev</span>
+                    </button>
+
+                    <!-- Mobile Quick Submit Trigger -->
+                    <button type="button"
+                            @onclick="PromptSubmitConfirmation"
+                            disabled="@isSubmitting"
+                            class="lg:hidden px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-1 shadow-sm disabled:opacity-50 flex-shrink-0">
+                        <i class="ph ph-check-circle"></i>
+                        <span>Submit</span>
                     </button>
                     
                     @if (currentIndex < testData.Questions.Count - 1)
                     {
                         <button type="button" 
                                 @onclick="NextQuestion" 
-                                class="px-8 py-2.5 rounded-lg bg-brand hover:bg-brand-dark text-white font-medium transition-colors flex items-center space-x-2 shadow-sm">
+                                class="px-3.5 sm:px-8 py-2 sm:py-2.5 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-medium transition-colors flex items-center space-x-1 sm:space-x-2 shadow-sm flex-shrink-0">
                             <span>Next</span>
                             <i class="ph ph-caret-right"></i>
                         </button>
@@ -348,9 +365,10 @@ else if (testData != null && currentQuestion != null)
                         {
                             <button type="button" 
                                     @onclick="NextQuestion" 
-                                    class="px-7 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium transition-colors flex items-center space-x-2 shadow-sm"
+                                    class="px-3 sm:px-7 py-2 sm:py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-medium transition-colors flex items-center space-x-1 sm:space-x-2 shadow-sm flex-shrink-0"
                                     title="Review marked for review questions first, then unanswered questions">
-                                <span>Next (Review Flagged)</span>
+                                <span class="hidden sm:inline">Review Flagged</span>
+                                <span class="sm:hidden">Flagged</span>
                                 <i class="ph ph-arrow-counter-clockwise"></i>
                             </button>
                         }
@@ -358,21 +376,22 @@ else if (testData != null && currentQuestion != null)
                         {
                             <button type="button" 
                                     @onclick="NextQuestion" 
-                                    class="px-7 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium transition-colors flex items-center space-x-2 shadow-sm"
+                                    class="px-3 sm:px-7 py-2 sm:py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-medium transition-colors flex items-center space-x-1 sm:space-x-2 shadow-sm flex-shrink-0"
                                     title="Review remaining unanswered questions">
-                                <span>Next (Review Unanswered)</span>
+                                <span class="hidden sm:inline">Review Unanswered</span>
+                                <span class="sm:hidden">Unanswered</span>
                                 <i class="ph ph-arrow-counter-clockwise"></i>
                             </button>
                         }
                         else
                         {
-                            <div class="flex items-center space-x-3">
-                                <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center">
-                                    <i class="ph ph-check-circle mr-1.5 text-base text-emerald-600"></i> All questions answered & reviewed
+                            <div class="flex items-center space-x-2 sm:space-x-3">
+                                <span class="hidden sm:flex text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg items-center">
+                                    <i class="ph ph-check-circle mr-1.5 text-base text-emerald-600"></i> All questions answered
                                 </span>
                                 <button type="button" 
                                         disabled 
-                                        class="px-6 py-2.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-400 font-medium cursor-not-allowed">
+                                        class="px-3.5 sm:px-6 py-2 sm:py-2.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-400 text-xs sm:text-sm font-medium cursor-not-allowed">
                                     <span>Next</span>
                                 </button>
                             </div>
@@ -381,10 +400,22 @@ else if (testData != null && currentQuestion != null)
                 </footer>
             </div>
 
-            <!-- Right Side: Navigator Area -->
-            <div class="w-80 h-full bg-white border-l border-slate-200 flex-shrink-0 flex flex-col z-10 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)]">
-                <div class="p-6 border-b border-slate-100">
-                    <h3 class="font-bold text-slate-800 mb-3">Question Navigator</h3>
+            <!-- Mobile Drawer Backdrop -->
+            @if (isPaletteOpen)
+            {
+                <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 lg:hidden animate-fade-in"
+                     @onclick="() => isPaletteOpen = false"></div>
+            }
+
+            <!-- Right Side: Navigator Area (Drawer on < lg, fixed rail on lg+) -->
+            <div class="fixed inset-y-0 right-0 z-50 w-80 max-w-[85vw] h-dvh lg:h-full bg-white border-l border-slate-200 flex-shrink-0 flex-col transform transition-transform duration-200 ease-out lg:static lg:translate-x-0 lg:z-10 shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.05)] @(isPaletteOpen ? "flex translate-x-0 shadow-2xl" : "hidden lg:flex lg:translate-x-0")">
+                <div class="p-5 sm:p-6 border-b border-slate-100">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-bold text-slate-800">Question Navigator</h3>
+                        <button type="button" @onclick="() => isPaletteOpen = false" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" aria-label="Close navigator">
+                            <i class="ph ph-x text-lg"></i>
+                        </button>
+                    </div>
                     <div class="grid grid-cols-2 gap-2 text-xs font-medium text-slate-500">
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full bg-brand mr-1.5"></div> Answered</div>
                         <div class="flex items-center"><div class="w-2.5 h-2.5 rounded-full border border-slate-300 bg-white mr-1.5"></div> Unanswered</div>
@@ -507,31 +538,31 @@ else if (testData != null && currentQuestion != null)
     <!-- Submit Confirmation Modal -->
     @if (showSubmitConfirmation)
     {
-        <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-fade-in">
-                <div class="p-6 border-b border-slate-100 flex items-center space-x-3 bg-slate-50">
-                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+        <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] flex flex-col overflow-hidden animate-fade-in">
+                <div class="p-4 sm:p-6 border-b border-slate-100 flex items-center space-x-3 bg-slate-50">
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold flex-shrink-0">
                         <i class="ph ph-warning text-xl"></i>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <h3 class="font-bold text-slate-800 text-base">Submit Assessment?</h3>
                         <p class="text-xs text-slate-500">Please review your answer summary before submitting.</p>
                     </div>
                 </div>
 
-                <div class="p-6 space-y-4">
-                    <div class="grid grid-cols-3 gap-2.5 text-center">
-                        <div class="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-                            <span class="block text-2xl font-extrabold text-emerald-700">@AnsweredCount</span>
-                            <span class="text-xs font-semibold text-emerald-600">Answered</span>
+                <div class="p-4 sm:p-6 space-y-4 overflow-y-auto">
+                    <div class="grid grid-cols-3 gap-2 sm:gap-2.5 text-center">
+                        <div class="p-2 sm:p-3 bg-emerald-50 rounded-xl border border-emerald-100 min-w-0">
+                            <span class="block text-xl sm:text-2xl font-extrabold text-emerald-700">@AnsweredCount</span>
+                            <span class="block text-[10px] sm:text-xs font-semibold text-emerald-600 truncate">Answered</span>
                         </div>
-                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                            <span class="block text-2xl font-extrabold text-slate-700">@UnansweredCount</span>
-                            <span class="text-xs font-semibold text-slate-500">Unanswered</span>
+                        <div class="p-2 sm:p-3 bg-slate-50 rounded-xl border border-slate-200 min-w-0">
+                            <span class="block text-xl sm:text-2xl font-extrabold text-slate-700">@UnansweredCount</span>
+                            <span class="block text-[10px] sm:text-xs font-semibold text-slate-500 truncate">Unanswered</span>
                         </div>
-                        <div class="p-3 bg-amber-50 rounded-xl border border-amber-100">
-                            <span class="block text-2xl font-extrabold text-amber-700">@FlaggedCount</span>
-                            <span class="text-xs font-semibold text-amber-600">Flagged</span>
+                        <div class="p-2 sm:p-3 bg-amber-50 rounded-xl border border-amber-100 min-w-0">
+                            <span class="block text-xl sm:text-2xl font-extrabold text-amber-700">@FlaggedCount</span>
+                            <span class="block text-[10px] sm:text-xs font-semibold text-amber-600 truncate">Flagged</span>
                         </div>
                     </div>
 
@@ -557,16 +588,16 @@ else if (testData != null && currentQuestion != null)
                     }
                 </div>
 
-                <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end space-x-2.5">
+                <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-2.5">
                     <button type="button" 
                             @onclick="() => showSubmitConfirmation = false" 
-                            class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors">
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 border border-slate-200 sm:border-transparent bg-white sm:bg-transparent transition-colors">
                         Back to Test
                     </button>
                     <button type="button" 
                             @onclick="ConfirmSubmit" 
                             disabled="@isSubmitting" 
-                            class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center space-x-1.5 shadow-sm disabled:opacity-50">
+                            class="w-full sm:w-auto justify-center px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center space-x-1.5 shadow-sm disabled:opacity-50">
                         @if (isSubmitting)
                         {
                             <div class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></div>
@@ -584,8 +615,8 @@ else if (testData != null && currentQuestion != null)
     <!-- Pre-Test Fullscreen Rules Modal -->
     @if (isPreTestFullscreenPromptRequired && !isSubmitted)
     {
-        <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
-            <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-fade-in border border-slate-100">
+        <div class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto animate-fade-in border border-slate-100">
                 <div class="bg-indigo-600 text-white p-6 text-center">
                     <div class="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-inner">
                         <i class="ph ph-shield-check text-3xl"></i>
@@ -783,6 +814,7 @@ else
 
     private TestResponseDto? testData;
     private bool isLoading = true;
+    private bool isPaletteOpen = false;
     private bool isSubmitting = false;
     private bool isSubmitted = false;
     private bool showSubmitConfirmation = false;
@@ -1193,6 +1225,7 @@ else
         if (index >= 0 && index < (testData?.Questions.Count ?? 0))
         {
             currentIndex = index;
+            isPaletteOpen = false;
             EnsurePaletteShowsCurrentQuestion();
         }
     }
@@ -1313,6 +1346,7 @@ else
     private void PromptSubmitConfirmation()
     {
         if (isSubmitting || isSubmitted) return;
+        isPaletteOpen = false;
         navigationFeedback = null;
         showSubmitConfirmation = true;
     }

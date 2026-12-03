@@ -8,7 +8,7 @@
 
 <PageTitle>Create User - EduAptitude</PageTitle>
 
-<div class="max-w-6xl mx-auto py-6 space-y-8">
+<div class="max-w-6xl mx-auto py-2 sm:py-6 space-y-6 sm:space-y-8">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -16,7 +16,7 @@
                 <i class="ph ph-shield-check"></i>
                 <span>Admin Administration</span>
             </div>
-            <h1 class="text-3xl font-extrabold text-slate-800 tracking-tight">User Management</h1>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight">User Management</h1>
             <p class="text-sm text-slate-500 mt-1">Register new candidates or administrators and manage existing accounts.</p>
         </div>
 
@@ -57,7 +57,7 @@
 
     <!-- Create User Form Card -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-        <div class="p-6 border-b border-slate-100 bg-slate-50/60 flex items-center space-x-3">
+        <div class="p-4 sm:p-6 border-b border-slate-100 bg-slate-50/60 flex items-center space-x-3">
             <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shadow-sm">
                 <i class="ph ph-user-plus text-xl"></i>
             </div>
@@ -67,11 +67,11 @@
             </div>
         </div>
 
-        <div class="p-6">
+        <div class="p-4 sm:p-6">
             <EditForm Model="newUser" OnValidSubmit="HandleCreateUser">
                 <DataAnnotationsValidator />
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                     <!-- Email -->
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email Address <span class="text-rose-500">*</span></label>
@@ -157,11 +157,11 @@
                     </div>
                 </div>
 
-                <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-end space-x-3">
-                    <button type="button" @onclick="ResetForm" class="px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-semibold transition-colors">
+                <div class="mt-6 pt-5 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3">
+                    <button type="button" @onclick="ResetForm" class="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-semibold transition-colors">
                         Reset
                     </button>
-                    <button type="submit" disabled="@isSubmitting" class="bg-brand hover:bg-brand-dark disabled:opacity-50 text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow-md shadow-brand/20 transition-all flex items-center space-x-2">
+                    <button type="submit" disabled="@isSubmitting" class="w-full sm:w-auto justify-center bg-brand hover:bg-brand-dark disabled:opacity-50 text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow-md shadow-brand/20 transition-all flex items-center space-x-2">
                         @if (isSubmitting)
                         {
                             <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
@@ -181,7 +181,7 @@
     <!-- Registered Users Section -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
         <!-- Section Header with Search -->
-        <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
                 <h2 class="text-lg font-bold text-slate-800">Registered Users</h2>
                 <p class="text-xs text-slate-500">
@@ -189,16 +189,16 @@
                 </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                 <!-- Search Input -->
-                <div class="relative">
+                <div class="relative w-full sm:w-auto">
                     <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
                     <input type="text"
                            @bind="searchQuery"
                            @bind:event="oninput"
                            @bind:after="OnSearchChanged"
                            placeholder="Search by email..."
-                           class="pl-9 pr-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand w-56 sm:w-64" />
+                           class="pl-9 pr-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand w-full sm:w-64" />
                 </div>
             </div>
         </div>
@@ -240,7 +240,8 @@
         }
         else
         {
-            <div class="overflow-x-auto">
+            <!-- Desktop Users Table -->
+            <div class="hidden sm:block overflow-x-auto">
                 <table class="w-full text-left text-sm text-slate-600">
                     <thead class="bg-slate-50 text-xs uppercase font-bold text-slate-400 border-b border-slate-100">
                         <tr>
@@ -287,18 +288,53 @@
                 </table>
             </div>
 
+            <!-- Mobile User Cards -->
+            <div class="sm:hidden divide-y divide-slate-100">
+                @foreach (var user in pagedUsers)
+                {
+                    <div class="p-4 space-y-3 hover:bg-slate-50/60 transition-colors">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center space-x-3 min-w-0">
+                                <div class="w-9 h-9 rounded-full bg-brand-50 text-brand font-bold text-xs flex items-center justify-center border border-brand/10 flex-shrink-0">
+                                    @(string.IsNullOrEmpty(user.Email) ? "U" : user.Email.Substring(0, 1).ToUpper())
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-semibold text-sm text-slate-800 break-all">@user.Email</div>
+                                    <div class="text-[11px] text-slate-400 font-mono">ID: @user.UserId.ToString().Substring(0, 8)...</div>
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-medium flex-shrink-0">@user.TenantId</span>
+                        </div>
+                        <div class="flex justify-end">
+                            @if (string.Equals(activeRoleTab, "Candidate", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <button @onclick='() => Navigation.NavigateTo("admin/create-test")'
+                                        class="w-full justify-center text-xs font-semibold text-brand hover:text-brand-dark px-3 py-2 rounded-lg hover:bg-brand-50 border border-brand/20 transition-colors inline-flex items-center space-x-1">
+                                    <i class="ph ph-plus-circle"></i>
+                                    <span>Assign Test</span>
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="text-xs text-slate-400 italic">Admin account</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
             <!-- Lazy-Loaded Pagination Footer (10 per page) -->
-            <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="px-4 sm:px-6 py-4 border-t border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row items-center justify-between gap-3">
                 @{
                     int startUser = ((currentPage - 1) * pageSize) + 1;
                     int endUser = Math.Min(currentPage * pageSize, filteredUsersCount);
                 }
-                <span class="text-xs text-slate-500 font-medium">
+                <span class="text-xs text-slate-500 font-medium text-center sm:text-left">
                     Showing <span class="font-bold text-slate-700">@startUser</span> to <span class="font-bold text-slate-700">@endUser</span> of <span class="font-bold text-slate-700">@filteredUsersCount</span> @(activeRoleTab == "Admin" ? "admins" : "candidates")
                 </span>
 
                 <!-- Strict Order: First, Prev, Input Box, Next, Last -->
-                <div class="flex items-center space-x-1.5 sm:space-x-2">
+                <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                     <!-- 1. First -->
                     <button type="button"
                             @onclick="() => SetPageAsync(1)"

@@ -7,10 +7,10 @@
 
 <PageTitle>Assign New Test - EduAptitude</PageTitle>
 
-<div class="max-w-3xl mx-auto py-8">
-    <div class="mb-8">
-        <h1 class="text-2xl font-bold text-slate-800">Assign New Test</h1>
-        <p class="text-slate-500 mt-1">Configure a custom practice assessment and assign it to candidates.</p>
+<div class="max-w-3xl mx-auto py-2 sm:py-6">
+    <div class="mb-6 sm:mb-8">
+        <h1 class="text-xl sm:text-2xl font-bold text-slate-800">Assign New Test</h1>
+        <p class="text-sm sm:text-base text-slate-500 mt-1">Configure a custom practice assessment and assign it to candidates.</p>
     </div>
 
     @if (isLoading)
@@ -24,8 +24,8 @@
         <div class="space-y-6">
             
             <!-- Target Candidates -->
-            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
-                <div class="flex items-center justify-between mb-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-4 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div class="flex items-center space-x-2 text-slate-800 font-semibold">
                         <i class="ph ph-users text-brand text-xl"></i>
                         <h2>1. Target Candidates</h2>
@@ -43,13 +43,13 @@
                             var c = candidates.FirstOrDefault(x => x.UserId == id);
                             if (c != null)
                             {
-                                <span class="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-800 border border-slate-200 shadow-2xs hover:border-slate-300 transition-colors">
-                                    <i class="ph-fill ph-check-circle text-emerald-600 mr-2 text-sm"></i>
-                                    <span class="font-bold">@(string.IsNullOrEmpty(c.DisplayName) ? c.Email : c.DisplayName)</span>
-                                    <span class="ml-2 px-2 py-0.5 rounded-md text-[10px] font-bold border @GetLevelBadgeClass(c.Level)">
+                                <span class="inline-flex items-center max-w-full px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-800 border border-slate-200 shadow-2xs hover:border-slate-300 transition-colors">
+                                    <i class="ph-fill ph-check-circle text-emerald-600 mr-2 text-sm flex-shrink-0"></i>
+                                    <span class="font-bold truncate max-w-[160px] sm:max-w-none">@(string.IsNullOrEmpty(c.DisplayName) ? c.Email : c.DisplayName)</span>
+                                    <span class="ml-2 px-2 py-0.5 rounded-md text-[10px] font-bold border flex-shrink-0 @GetLevelBadgeClass(c.Level)">
                                         Level: @c.Level
                                     </span>
-                                    <button type="button" @onclick="() => ToggleCandidate(id)" class="ml-2.5 text-slate-400 hover:text-rose-600 transition-colors" title="Remove candidate">
+                                    <button type="button" @onclick="() => ToggleCandidate(id)" class="ml-2.5 text-slate-400 hover:text-rose-600 transition-colors flex-shrink-0" title="Remove candidate">
                                         <i class="ph ph-x text-sm"></i>
                                     </button>
                                 </span>
@@ -64,7 +64,7 @@
             </div>
 
             <!-- Curriculum / Topics -->
-            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-4 sm:p-6">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                     <div class="flex items-center space-x-2 text-slate-800 font-semibold">
                         <i class="ph ph-books text-brand text-xl"></i>
@@ -134,7 +134,7 @@
             </div>
 
             <!-- Configuration -->
-            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-4 sm:p-6">
                 <div class="flex items-center space-x-2 text-slate-800 mb-5 font-semibold">
                     <i class="ph ph-sliders-horizontal text-brand text-xl"></i>
                     <h2>3. Test Configuration</h2>
@@ -226,12 +226,12 @@
                 </div>
 
                 <!-- Integrity & Proctoring Deterrents -->
-                <div class="p-4 mb-6 rounded-xl border @(request.EnableIntegrityChecks ? "bg-indigo-50/40 border-indigo-200" : "bg-slate-50 border-slate-100") transition-colors">
-                    <div class="flex items-center justify-between mb-3">
+                <div class="p-3.5 sm:p-4 mb-6 rounded-xl border @(request.EnableIntegrityChecks ? "bg-indigo-50/40 border-indigo-200" : "bg-slate-50 border-slate-100") transition-colors">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <label class="flex items-center space-x-3 cursor-pointer">
-                            <input type="checkbox" @bind="request.EnableIntegrityChecks" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
+                            <input type="checkbox" @bind="request.EnableIntegrityChecks" class="rounded text-brand focus:ring-brand-200 h-4 w-4 flex-shrink-0" />
                             <span class="text-sm font-bold text-slate-800 flex items-center space-x-1.5">
-                                <i class="ph ph-shield-check text-brand text-lg"></i>
+                                <i class="ph ph-shield-check text-brand text-lg flex-shrink-0"></i>
                                 <span>Enable Assessment Integrity Checks</span>
                             </span>
                         </label>
@@ -240,13 +240,13 @@
                             <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 text-brand-dark">Active</span>
                         }
                     </div>
-                    <p class="text-xs text-slate-500 mb-4 ml-7 leading-relaxed">
+                    <p class="text-xs text-slate-500 mb-4 ml-0 sm:ml-7 leading-relaxed">
                         Enforces test fairness with automatic deterrents against switching tabs, leaving fullscreen, and copying content.
                     </p>
 
                     @if (request.EnableIntegrityChecks)
                     {
-                        <div class="ml-7 space-y-4 pt-3 border-t border-indigo-100/70 animate-fade-in">
+                        <div class="ml-0 sm:ml-7 space-y-4 pt-3 border-t border-indigo-100/70 animate-fade-in">
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <label class="flex items-center space-x-2.5 cursor-pointer bg-white p-3 rounded-lg border border-slate-200 shadow-2xs">
                                     <input type="checkbox" @bind="request.DetectTabSwitch" class="rounded text-brand focus:ring-brand-200 h-4 w-4" />
@@ -345,8 +345,8 @@
             </div>
 
             <!-- Action -->
-            <div class="flex justify-end pt-4">
-                <button @onclick="AssignTest" disabled="@(!IsValid())" class="bg-brand hover:bg-brand-dark disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-8 py-3 rounded-xl font-semibold shadow-md transition-colors flex items-center space-x-2">
+            <div class="flex justify-end pt-2 sm:pt-4">
+                <button @onclick="AssignTest" disabled="@(!IsValid())" class="w-full sm:w-auto justify-center bg-brand hover:bg-brand-dark disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-8 py-3 rounded-xl font-semibold shadow-md transition-colors flex items-center space-x-2">
                     <i class="ph ph-paper-plane-tilt"></i>
                     <span>Generate & Assign Test</span>
                 </button>
@@ -364,32 +364,32 @@
 
 @if (showCandidateModal)
 {
-    <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden animate-fade-in">
+    <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-2.5 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] sm:max-h-[85vh] flex flex-col overflow-hidden animate-fade-in">
             <!-- Modal Header -->
-            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+            <div class="p-4 sm:p-6 border-b border-slate-100 flex justify-between items-center gap-2 bg-slate-50">
+                <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold flex-shrink-0">
                         <i class="ph ph-users text-xl"></i>
                     </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-slate-800">Select Target Candidates</h3>
+                    <div class="min-w-0">
+                        <h3 class="text-base sm:text-lg font-bold text-slate-800">Select Target Candidates</h3>
                         <p class="text-xs text-slate-500">Pick candidates who should receive this assessment</p>
                     </div>
                     @if (selectedCandidates.Any())
                     {
-                        <span class="text-xs font-bold px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200">
+                        <span class="text-xs font-bold px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200 flex-shrink-0">
                             @selectedCandidates.Count Selected
                         </span>
                     }
                 </div>
-                <button type="button" @onclick="() => showCandidateModal = false" class="text-slate-400 hover:text-slate-600 transition-colors">
+                <button type="button" @onclick="() => showCandidateModal = false" class="text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0">
                     <i class="ph ph-x text-xl"></i>
                 </button>
             </div>
 
             <!-- Search & Quick Selection Toolbar -->
-            <div class="px-6 py-3 border-b border-slate-100 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="px-4 sm:px-6 py-3 border-b border-slate-100 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="relative flex-1">
                     <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
                     <input type="text"
@@ -398,7 +398,7 @@
                            placeholder="Filter candidates by name, email, or level..."
                            class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand focus:bg-white transition-all" />
                 </div>
-                <div class="flex items-center space-x-2 text-xs">
+                <div class="flex items-center space-x-2 text-xs self-end sm:self-auto">
                     <button type="button" @onclick="SelectAllVisibleCandidates" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold transition-colors">
                         Select All
                     </button>
@@ -409,7 +409,7 @@
             </div>
             
             <!-- Candidates List by Tenant -->
-            <div class="p-6 overflow-y-auto flex-1 bg-slate-50/30">
+            <div class="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-50/30">
                 @if (!filteredModalCandidates.Any())
                 {
                     <div class="text-center py-12 text-slate-400">
@@ -477,8 +477,8 @@
                 }
             </div>
             
-            <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-                <button type="button" @onclick="() => showCandidateModal = false" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm">Done</button>
+            <div class="p-3.5 sm:p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+                <button type="button" @onclick="() => showCandidateModal = false" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm">Done</button>
             </div>
         </div>
     </div>

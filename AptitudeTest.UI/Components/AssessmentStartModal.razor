@@ -2,11 +2,11 @@
 
 @if (IsVisible)
 {
-    <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-opacity">
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-fade-in-up">
+    <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 transition-opacity">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fade-in-up">
             
             <!-- Header -->
-            <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-brand-50/50">
+            <div class="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex justify-between items-center bg-brand-50/50 flex-shrink-0">
                 <div class="flex items-center space-x-3">
                     <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-brand shadow-sm">
                         <i class="ph ph-exam text-xl"></i>
@@ -22,13 +22,13 @@
             </div>
 
             <!-- Content -->
-            <div class="p-6">
+            <div class="p-4 sm:p-6 overflow-y-auto flex-1">
                 <div class="mb-6">
                     <h3 class="text-slate-800 font-semibold mb-1">Topics Included:</h3>
                     <p class="text-slate-600 text-sm">@TestDetails?.Topics</p>
                 </div>
 
-                <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-6">
                     <div class="bg-slate-50 rounded-xl p-4 border border-slate-100">
                         <div class="text-slate-500 text-xs font-medium mb-1 flex items-center space-x-1">
                             <i class="ph ph-list-numbers"></i>
@@ -53,11 +53,11 @@
             </div>
 
             <!-- Footer Actions -->
-            <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end space-x-3">
-                <button @onclick="Close" class="px-5 py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-200 transition-colors">
+            <div class="px-4 sm:px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 flex-shrink-0">
+                <button @onclick="Close" class="w-full sm:w-auto px-5 py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-200 transition-colors">
                     Not Yet
                 </button>
-                <button @onclick="StartTest" class="bg-brand hover:bg-brand-dark text-white px-6 py-2.5 rounded-lg text-sm font-semibold shadow-sm shadow-brand/30 transition-colors flex items-center space-x-2">
+                <button @onclick="StartTest" class="w-full sm:w-auto bg-brand hover:bg-brand-dark text-white px-6 py-2.5 rounded-lg text-sm font-semibold shadow-sm shadow-brand/30 transition-colors flex items-center justify-center space-x-2">
                     <span>Start Assessment</span>
                     <i class="ph ph-arrow-right font-bold"></i>
                 </button>
