@@ -13,6 +13,10 @@ namespace AptitudeTest.Shared.DTOs
         public int EasyCount { get; set; }
         public int MediumCount { get; set; }
         public int HardCount { get; set; }
+        public Dictionary<string, int> CategoryQuestionCounts { get; set; } = new Dictionary<string, int>();
+        public int EasyPercentage { get; set; }
+        public int MediumPercentage { get; set; }
+        public int HardPercentage { get; set; }
         public bool NegativeMarkingEnabled { get; set; }
 
         [Range(TestConfigurationConstants.MinTimeLimitMinutes, TestConfigurationConstants.MaxTimeLimitMinutes,

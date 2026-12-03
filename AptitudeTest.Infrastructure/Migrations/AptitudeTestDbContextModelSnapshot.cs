@@ -348,6 +348,10 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<Guid>("CandidateUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CategoryCountsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -364,6 +368,9 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<int>("EasyCount")
                         .HasColumnType("int");
 
+                    b.Property<int>("EasyPercentage")
+                        .HasColumnType("int");
+
                     b.Property<bool>("EnableIntegrityChecks")
                         .HasColumnType("bit");
 
@@ -373,12 +380,18 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.Property<int>("HardCount")
                         .HasColumnType("int");
 
+                    b.Property<int>("HardPercentage")
+                        .HasColumnType("int");
+
                     b.Property<int>("MaxWarnings")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(3);
 
                     b.Property<int>("MediumCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MediumPercentage")
                         .HasColumnType("int");
 
                     b.Property<bool>("NegativeMarkingEnabled")

@@ -1,8 +1,8 @@
 using AptitudeTest.Shared.DTOs;
-using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components.Authorization;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text.Json;
+using System.Security.Claims;
 
 namespace AptitudeTest.UI.Services
 {
@@ -10,18 +10,21 @@ namespace AptitudeTest.UI.Services
     {
         private readonly HttpClient _httpClient;
         private readonly AuthenticationStateProvider _authStateProvider;
-        private readonly ILocalStorageService _localStorage;
+        private readonly TabSessionStorageService _sessionStorage;
+        private readonly UserProfileStateService _profileState;
 
         public AuthenticationService(HttpClient httpClient,
                                    AuthenticationStateProvider authStateProvider,
-                                   ILocalStorageService localStorage)
+                                   TabSessionStorageService sessionStorage,
+                                   UserProfileStateService profileState)
         {
             _httpClient = httpClient;
             _authStateProvider = authStateProvider;
-            _localStorage = localStorage;
+            _sessionStorage = sessionStorage;
+            _profileState = profileState;
         }
 
-        public async Task<string> LoginAsync(LoginRequestDto loginModel)
+        public async Task<string?> LoginAsync(LoginRequestDto loginModel)
         {
             var response = await _httpClient.PostAsJsonAsync("api/Auth/Login", loginModel);
 
@@ -32,18 +35,24 @@ namespace AptitudeTest.UI.Services
             }
 
             var result = await response.Content.ReadFromJsonAsync<LoginResponseDto>();
-            await _localStorage.SetItemAsync("authToken", result.JwtToken);
+            if (result == null || string.IsNullOrWhiteSpace(result.JwtToken))
+            {
+                return "Invalid authentication response from server.";
+            }
+
+            await _sessionStorage.SetAuthTokenAsync(result.JwtToken);
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", result.JwtToken);
             ((CustomAuthStateProvider)_authStateProvider).MarkUserAsAuthenticated(result.JwtToken);
-            _httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", result.JwtToken);
 
             return null; // Null means success
         }
 
         public async Task LogoutAsync()
         {
-            await _localStorage.RemoveItemAsync("authToken");
-            ((CustomAuthStateProvider)_authStateProvider).MarkUserAsLoggedOut();
+            await _sessionStorage.RemoveAuthTokenAsync();
             _httpClient.DefaultRequestHeaders.Authorization = null;
+            ((CustomAuthStateProvider)_authStateProvider).MarkUserAsLoggedOut();
+            await _profileState.InitializeAsync(new ClaimsPrincipal(new ClaimsIdentity()));
         }
     }
 }

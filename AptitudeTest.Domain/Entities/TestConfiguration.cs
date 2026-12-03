@@ -17,6 +17,10 @@ namespace AptitudeTest.Domain.Entities
         public int EasyCount { get; set; }
         public int MediumCount { get; set; }
         public int HardCount { get; set; }
+        public string CategoryCountsJson { get; set; } = string.Empty; // JSON map: category -> question count
+        public int EasyPercentage { get; set; } = 0;
+        public int MediumPercentage { get; set; } = 0;
+        public int HardPercentage { get; set; } = 0;
         public string TopicsJson { get; set; } = string.Empty; // JSON array of topic names
         public int TimeLimitMinutes { get; set; } = 45;
         public bool NegativeMarkingEnabled { get; set; }

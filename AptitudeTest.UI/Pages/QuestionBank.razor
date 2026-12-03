@@ -978,19 +978,20 @@
         await LoadQuestionsPageAsync();
     }
 
+    private string BuildPagedQuestionsUrl(int page) =>
+        $"api/Question/paged?difficulty={Uri.EscapeDataString(activeDifficulty)}" +
+        $"&category={Uri.EscapeDataString(selectedCategory ?? string.Empty)}" +
+        $"&subTopic={Uri.EscapeDataString(selectedTopic ?? string.Empty)}" +
+        $"&statusFilter={Uri.EscapeDataString(selectedStatusFilter ?? "All")}" +
+        $"&search={Uri.EscapeDataString(searchQuery ?? string.Empty)}" +
+        $"&page={page}&pageSize={pageSize}";
+
     private async Task LoadQuestionsPageAsync()
     {
         isLoading = true;
         try
         {
-            var url = $"api/Question/paged?difficulty={Uri.EscapeDataString(activeDifficulty)}" +
-                      $"&category={Uri.EscapeDataString(selectedCategory ?? string.Empty)}" +
-                      $"&subTopic={Uri.EscapeDataString(selectedTopic ?? string.Empty)}" +
-                      $"&statusFilter={Uri.EscapeDataString(selectedStatusFilter ?? "All")}" +
-                      $"&search={Uri.EscapeDataString(searchQuery ?? string.Empty)}" +
-                      $"&page={currentPage}&pageSize={pageSize}";
-
-            var result = await Http.GetFromJsonAsync<PagedQuestionsResponseDto>(url);
+            var result = await Http.GetFromJsonAsync<PagedQuestionsResponseDto>(BuildPagedQuestionsUrl(currentPage));
             if (result != null)
             {
                 pagedQuestions = result.Items ?? new List<QuestionResponseDto>();
@@ -1008,13 +1009,21 @@
                     availableCategories = result.AvailableCategories;
                 }
 
-                if (currentPage > TotalPages)
-                {
-                    currentPage = TotalPages;
-                }
                 if (currentPage < 1)
                 {
                     currentPage = 1;
+                }
+                if (currentPage > TotalPages)
+                {
+                    currentPage = TotalPages;
+                    if (pagedQuestions.Count == 0 && totalQuestionsCount > 0)
+                    {
+                        var clamped = await Http.GetFromJsonAsync<PagedQuestionsResponseDto>(BuildPagedQuestionsUrl(currentPage));
+                        if (clamped != null)
+                        {
+                            pagedQuestions = clamped.Items ?? new List<QuestionResponseDto>();
+                        }
+                    }
                 }
                 pageInputString = currentPage.ToString();
             }
@@ -1437,9 +1446,12 @@
                     var updated = await response.Content.ReadFromJsonAsync<QuestionResponseDto>();
                     if (updated != null)
                     {
-                        activeDifficulty = updated.Difficulty;
-                        currentPage = 1;
-                        pageInputString = "1";
+                        if (!string.Equals(activeDifficulty, updated.Difficulty, StringComparison.OrdinalIgnoreCase))
+                        {
+                            activeDifficulty = updated.Difficulty;
+                            currentPage = 1;
+                            pageInputString = "1";
+                        }
                         successBanner = "Question successfully updated!";
                         showQuestionModal = false;
                         await LoadQuestionsPageAsync();

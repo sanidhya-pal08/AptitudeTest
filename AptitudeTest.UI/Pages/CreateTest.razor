@@ -1,5 +1,6 @@
 @page "/admin/create-test"
 @using AptitudeTest.Shared.DTOs
+@using AptitudeTest.Shared.Helpers
 @using System.Net.Http.Json
 @inject HttpClient Http
 @attribute [Authorize(Roles = "Admin")]
@@ -134,15 +135,73 @@
 
             <!-- Configuration -->
             <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
-                <div class="flex items-center space-x-2 text-slate-800 mb-4 font-semibold">
+                <div class="flex items-center space-x-2 text-slate-800 mb-5 font-semibold">
                     <i class="ph ph-sliders-horizontal text-brand text-xl"></i>
                     <h2>3. Test Configuration</h2>
                 </div>
 
+                <!-- Per-Topic Category Question Allotment (LR, QA, Verbal Ability) -->
+                <div class="mb-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-800">Questions per Category (LR, QA &amp; Verbal Ability)</label>
+                            <p class="text-xs text-slate-500">Allot how many questions to draw from each section's selected topics.</p>
+                        </div>
+                        <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border @(ComputedTotalQuestions >= 10 && ComputedTotalQuestions <= 100 ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-rose-50 border-rose-200 text-rose-700")">
+                            <span class="text-xs font-semibold">Total:</span>
+                            <span class="text-sm font-extrabold">@ComputedTotalQuestions</span>
+                            <span class="text-[11px] font-medium opacity-80">/ 10–100</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        @foreach (var catName in GetConfigurableCategories())
+                        {
+                            var allotted = GetCategoryCount(catName);
+                            var pool = GetSelectedPoolCount(catName);
+                            var hasShortfall = allotted > 0 && allotted > pool;
+                            <div class="p-4 rounded-xl border @(hasShortfall ? "border-rose-300 bg-rose-50/30" : allotted > 0 ? "border-brand-200 bg-brand-50/20" : "border-slate-200 bg-slate-50/40") transition-colors">
+                                <div class="flex items-center justify-between mb-2">
+                                    <label class="text-xs font-bold text-slate-800 truncate pr-2" title="@catName">@catName</label>
+                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 flex-shrink-0">
+                                        @GetCategoryShortTag(catName)
+                                    </span>
+                                </div>
+                                <input type="number"
+                                       min="0"
+                                       max="100"
+                                       value="@allotted"
+                                       @oninput="@(e => OnCategoryCountChanged(catName, e.Value))"
+                                       class="w-full border border-slate-200 bg-white rounded-lg shadow-2xs text-sm font-bold text-slate-800 px-3 py-2 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand" />
+                                <div class="mt-2 flex items-center justify-between text-[11px]">
+                                    @if (allotted > 0 && pool == 0)
+                                    {
+                                        <span class="text-rose-600 font-semibold">No topics selected</span>
+                                        <button type="button" @onclick="() => SetCategoryCount(catName, 0)" class="text-brand font-bold hover:underline">Set to 0</button>
+                                    }
+                                    else if (hasShortfall)
+                                    {
+                                        <span class="text-rose-600 font-semibold">Only @pool selected</span>
+                                        <button type="button" @onclick="() => SetCategoryCount(catName, pool)" class="text-brand font-bold hover:underline">Use @pool</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-slate-500 font-medium">Available in pool: <strong class="text-slate-700">@pool</strong></span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Summary Total & Time Limit -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
                     <div>
                         <label class="block text-sm font-medium text-slate-700 mb-2">Total Questions (10-100)</label>
-                        <input type="number" @bind="request.TotalQuestions" min="10" max="100" class="w-full border-slate-200 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand-200 focus:ring-opacity-50 text-sm py-2.5" />
+                        <div class="w-full border border-slate-200 bg-slate-50 rounded-lg px-3.5 py-2.5 text-sm font-bold text-slate-800 flex items-center justify-between">
+                            <span>@ComputedTotalQuestions Questions</span>
+                            <span class="text-xs font-medium text-slate-500">Sum of category allotments</span>
+                        </div>
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-slate-700 mb-2">Time Limit (Minutes)</label>
@@ -213,31 +272,73 @@
                     }
                 </div>
 
+                <!-- Percentage-Based Difficulty Distribution -->
                 <div class="pt-4 border-t border-slate-100">
-                    <label class="block text-sm font-medium text-slate-700 mb-4">Difficulty Distribution</label>
-                    <div class="grid grid-cols-3 gap-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
                         <div>
-                            <span class="block text-xs text-status-easy font-semibold mb-1">Easy</span>
-                            <input type="number" @bind="request.EasyCount" min="0" class="w-full border-slate-200 rounded-lg shadow-sm text-sm" />
+                            <label class="block text-sm font-semibold text-slate-800">Difficulty Distribution (%)</label>
+                            <p class="text-xs text-slate-500">Set percentage share for Easy, Medium, and Hard questions (must total 100%).</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <button type="button" @onclick="() => ApplyDifficultyPreset(50, 30, 20)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-brand-50 hover:border-brand-200 text-slate-700 font-semibold transition-colors">
+                                50 / 30 / 20
+                            </button>
+                            <button type="button" @onclick="() => ApplyDifficultyPreset(40, 40, 20)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-brand-50 hover:border-brand-200 text-slate-700 font-semibold transition-colors">
+                                40 / 40 / 20
+                            </button>
+                            <button type="button" @onclick="() => ApplyDifficultyPreset(60, 30, 10)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-brand-50 hover:border-brand-200 text-slate-700 font-semibold transition-colors">
+                                60 / 30 / 10
+                            </button>
+                            <button type="button" @onclick="() => ApplyDifficultyPreset(20, 40, 40)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-brand-50 hover:border-brand-200 text-slate-700 font-semibold transition-colors">
+                                20 / 40 / 40
+                            </button>
+                        </div>
+                    </div>
+
+                    @{
+                        var (previewEasy, previewMedium, previewHard) = ComputedDifficultyCounts;
+                        int pctSum = request.EasyPercentage + request.MediumPercentage + request.HardPercentage;
+                    }
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <span class="block text-xs text-status-easy font-semibold mb-1">Easy (%)</span>
+                            <div class="relative">
+                                <input type="number" @bind="request.EasyPercentage" @bind:event="oninput" min="0" max="100" class="w-full border border-slate-200 rounded-lg shadow-2xs text-sm font-semibold pr-8 pl-3 py-2 focus:outline-none focus:border-brand" />
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">%</span>
+                            </div>
+                            <span class="block text-[11px] text-slate-500 mt-1">≈ <strong class="text-slate-700">@previewEasy</strong> question(s)</span>
                         </div>
                         <div>
-                            <span class="block text-xs text-status-medium font-semibold mb-1">Medium</span>
-                            <input type="number" @bind="request.MediumCount" min="0" class="w-full border-slate-200 rounded-lg shadow-sm text-sm" />
+                            <span class="block text-xs text-status-medium font-semibold mb-1">Medium (%)</span>
+                            <div class="relative">
+                                <input type="number" @bind="request.MediumPercentage" @bind:event="oninput" min="0" max="100" class="w-full border border-slate-200 rounded-lg shadow-2xs text-sm font-semibold pr-8 pl-3 py-2 focus:outline-none focus:border-brand" />
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">%</span>
+                            </div>
+                            <span class="block text-[11px] text-slate-500 mt-1">≈ <strong class="text-slate-700">@previewMedium</strong> question(s)</span>
                         </div>
                         <div>
-                            <span class="block text-xs text-status-hard font-semibold mb-1">Hard</span>
-                            <input type="number" @bind="request.HardCount" min="0" class="w-full border-slate-200 rounded-lg shadow-sm text-sm" />
+                            <span class="block text-xs text-status-hard font-semibold mb-1">Hard (%)</span>
+                            <div class="relative">
+                                <input type="number" @bind="request.HardPercentage" @bind:event="oninput" min="0" max="100" class="w-full border border-slate-200 rounded-lg shadow-2xs text-sm font-semibold pr-8 pl-3 py-2 focus:outline-none focus:border-brand" />
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">%</span>
+                            </div>
+                            <span class="block text-[11px] text-slate-500 mt-1">≈ <strong class="text-slate-700">@previewHard</strong> question(s)</span>
                         </div>
                     </div>
                     
                     <div class="mt-3 text-right">
-                        @if (request.EasyCount + request.MediumCount + request.HardCount == request.TotalQuestions)
+                        @if (pctSum == 100 && request.EasyPercentage >= 0 && request.MediumPercentage >= 0 && request.HardPercentage >= 0)
                         {
-                            <span class="text-xs font-semibold text-status-easy"><i class="ph ph-check-circle"></i> Perfectly allocated</span>
+                            <span class="text-xs font-semibold text-status-easy">
+                                <i class="ph ph-check-circle"></i> 100% allocated (@previewEasy Easy, @previewMedium Medium, @previewHard Hard)
+                            </span>
                         }
                         else
                         {
-                            <span class="text-xs font-semibold text-status-hard"><i class="ph ph-warning"></i> Counts must add up to @request.TotalQuestions</span>
+                            <span class="text-xs font-semibold text-status-hard">
+                                <i class="ph ph-warning"></i> Percentages must add up to 100% (currently @(pctSum)%)
+                            </span>
                         }
                     </div>
                 </div>
@@ -423,10 +524,77 @@
     private CreateTestRequestDto request = new CreateTestRequestDto 
     { 
         TotalQuestions = 20,
-        EasyCount = 10,
-        MediumCount = 5,
-        HardCount = 5
+        EasyPercentage = 50,
+        MediumPercentage = 30,
+        HardPercentage = 20
     };
+
+    private Dictionary<string, int> categoryCounts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Logical Reasoning"] = 8,
+        ["Quantitative Aptitude"] = 7,
+        ["Verbal Ability"] = 5
+    };
+
+    private int ComputedTotalQuestions => GetConfigurableCategories().Sum(GetCategoryCount);
+
+    private (int Easy, int Medium, int Hard) ComputedDifficultyCounts =>
+        DifficultyAllocationHelper.AllocateCounts(
+            ComputedTotalQuestions,
+            request.EasyPercentage,
+            request.MediumPercentage,
+            request.HardPercentage);
+
+    private List<string> GetConfigurableCategories()
+    {
+        if (curriculumCategories.Any())
+        {
+            return curriculumCategories.Select(c => c.Category).ToList();
+        }
+        return new List<string> { "Logical Reasoning", "Quantitative Aptitude", "Verbal Ability" };
+    }
+
+    private string GetCategoryShortTag(string category) => category.ToLowerInvariant() switch
+    {
+        var s when s.Contains("logical") => "LR",
+        var s when s.Contains("quant") => "QA",
+        var s when s.Contains("verbal") => "VA",
+        _ => "Topic"
+    };
+
+    private int GetCategoryCount(string category)
+        => categoryCounts.TryGetValue(category, out var val) ? Math.Max(0, val) : 0;
+
+    private void SetCategoryCount(string category, int count)
+    {
+        categoryCounts[category] = Math.Clamp(count, 0, 100);
+    }
+
+    private void OnCategoryCountChanged(string category, object? rawVal)
+    {
+        if (int.TryParse(rawVal?.ToString(), out int parsed))
+        {
+            categoryCounts[category] = Math.Clamp(parsed, 0, 100);
+        }
+        else if (string.IsNullOrWhiteSpace(rawVal?.ToString()))
+        {
+            categoryCounts[category] = 0;
+        }
+    }
+
+    private int GetSelectedPoolCount(string category)
+    {
+        var cat = curriculumCategories.FirstOrDefault(c => string.Equals(c.Category, category, StringComparison.OrdinalIgnoreCase));
+        if (cat == null) return 0;
+        return cat.Topics.Where(t => selectedTopics.Contains(t.Name)).Sum(t => t.QuestionCount);
+    }
+
+    private void ApplyDifficultyPreset(int easyPct, int mediumPct, int hardPct)
+    {
+        request.EasyPercentage = easyPct;
+        request.MediumPercentage = mediumPct;
+        request.HardPercentage = hardPct;
+    }
     
     private List<string> availableTopics = new() { "Percentages", "Algebra", "Data Interpretation", "Logical Reasoning", "Grammar" };
     private List<CurriculumCategoryDto> curriculumCategories = new();
@@ -467,6 +635,13 @@
                     {
                         curriculumCategories = loadedCurr;
                         availableTopics = curriculumCategories.SelectMany(c => c.Topics.Select(t => t.Name)).Distinct().ToList();
+                        foreach (var cat in curriculumCategories)
+                        {
+                            if (!categoryCounts.ContainsKey(cat.Category))
+                            {
+                                categoryCounts[cat.Category] = 0;
+                            }
+                        }
                     }
                 }
             }
@@ -531,13 +706,36 @@
 
     private bool IsValid()
     {
+        int totalQ = ComputedTotalQuestions;
+        bool pctValid = request.EasyPercentage >= 0 &&
+                        request.MediumPercentage >= 0 &&
+                        request.HardPercentage >= 0 &&
+                        (request.EasyPercentage + request.MediumPercentage + request.HardPercentage == 100);
+
+        bool categoriesValid = true;
+        foreach (var catName in GetConfigurableCategories())
+        {
+            int allotted = GetCategoryCount(catName);
+            if (allotted < 0)
+            {
+                categoriesValid = false;
+                break;
+            }
+            if (allotted > 0 && allotted > GetSelectedPoolCount(catName))
+            {
+                categoriesValid = false;
+                break;
+            }
+        }
+
         bool baseValid = selectedCandidates.Any() &&
                selectedTopics.Any() &&
-               request.TotalQuestions >= 10 &&
-               request.TotalQuestions <= 100 &&
+               totalQ >= 10 &&
+               totalQ <= 100 &&
+               pctValid &&
+               categoriesValid &&
                request.TimeLimitMinutes >= 5 &&
-               request.TimeLimitMinutes <= 180 &&
-               (request.EasyCount + request.MediumCount + request.HardCount == request.TotalQuestions);
+               request.TimeLimitMinutes <= 180;
 
         if (!baseValid) return false;
 
@@ -555,9 +753,18 @@
         
         statusMessage = "Generating test...";
         isError = false;
-        
+
+        var (easyCount, mediumCount, hardCount) = ComputedDifficultyCounts;
         request.CandidateUserIds = selectedCandidates.ToList();
         request.Topics = selectedTopics.ToList();
+        request.TotalQuestions = ComputedTotalQuestions;
+        request.EasyCount = easyCount;
+        request.MediumCount = mediumCount;
+        request.HardCount = hardCount;
+        request.CategoryQuestionCounts = GetConfigurableCategories()
+            .ToDictionary(c => c, GetCategoryCount)
+            .Where(kv => kv.Value > 0)
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
 
         try
         {

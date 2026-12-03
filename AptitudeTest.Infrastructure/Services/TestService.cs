@@ -3,6 +3,7 @@ using AptitudeTest.Infrastructure.Data;
 using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Enums;
+using AptitudeTest.Shared.Helpers;
 using AptitudeTest.Shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -29,17 +30,100 @@ namespace AptitudeTest.Infrastructure.Services
             const int MIN_QUESTIONS = 10;
             const int MAX_QUESTIONS = 100;
 
-            if (request.TotalQuestions < MIN_QUESTIONS || request.TotalQuestions > MAX_QUESTIONS)
-                throw new ArgumentException("Total questions must be between " + MIN_QUESTIONS + " and " + MAX_QUESTIONS + ".");
-
             if (request.CandidateUserIds == null || !request.CandidateUserIds.Any())
                 throw new ArgumentException("At least one candidate must be selected.");
 
-            if (request.EasyCount + request.MediumCount + request.HardCount != request.TotalQuestions)
-                throw new ArgumentException("Sum of difficulty counts must equal TotalQuestions.");
-
             if (request.Topics == null || !request.Topics.Any())
                 throw new ArgumentException("At least one topic must be selected.");
+
+            bool usesCategoryAllocation = request.CategoryQuestionCounts != null &&
+                                          request.CategoryQuestionCounts.Any(kv => kv.Value != 0);
+
+            int totalQuestions;
+            int easyCount;
+            int mediumCount;
+            int hardCount;
+            int easyPct = 0;
+            int mediumPct = 0;
+            int hardPct = 0;
+            string categoryCountsJson = string.Empty;
+
+            if (usesCategoryAllocation)
+            {
+                var normalizedCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in request.CategoryQuestionCounts!)
+                {
+                    if (kv.Value < 0)
+                        throw new ArgumentException($"Question count for '{kv.Key}' cannot be negative.");
+                    if (kv.Value > 0)
+                        normalizedCounts[kv.Key.Trim()] = kv.Value;
+                }
+
+                totalQuestions = normalizedCounts.Values.Sum();
+                if (totalQuestions < MIN_QUESTIONS || totalQuestions > MAX_QUESTIONS)
+                    throw new ArgumentException($"Total questions across categories must be between {MIN_QUESTIONS} and {MAX_QUESTIONS}.");
+
+                if (request.TotalQuestions > 0 && request.TotalQuestions != totalQuestions)
+                    throw new ArgumentException("Sum of category question counts must equal TotalQuestions.");
+
+                if (request.EasyPercentage < 0 || request.MediumPercentage < 0 || request.HardPercentage < 0 ||
+                    request.EasyPercentage + request.MediumPercentage + request.HardPercentage != 100)
+                {
+                    throw new ArgumentException("Easy, Medium, and Hard difficulty percentages must be non-negative and add up to 100%.");
+                }
+
+                easyPct = request.EasyPercentage;
+                mediumPct = request.MediumPercentage;
+                hardPct = request.HardPercentage;
+                (easyCount, mediumCount, hardCount) = DifficultyAllocationHelper.AllocateCounts(
+                    totalQuestions, easyPct, mediumPct, hardPct);
+
+                // Validate per-category question availability against selected topics
+                var availableByCategory = await _context.Questions
+                    .IgnoreQueryFilters()
+                    .Where(q => q.Status && (request.Topics.Contains(q.SubTopic) || request.Topics.Contains(q.Category)))
+                    .GroupBy(q => q.Category)
+                    .Select(g => new { Category = g.Key, Count = g.Count() })
+                    .ToListAsync();
+
+                var availLookup = availableByCategory.ToDictionary(
+                    x => x.Category ?? string.Empty,
+                    x => x.Count,
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var kv in normalizedCounts)
+                {
+                    availLookup.TryGetValue(kv.Key, out var availableInCat);
+                    if (availableInCat < kv.Value)
+                    {
+                        throw new InvalidOperationException(
+                            $"Category '{kv.Key}' only has {availableInCat} active question(s) in the selected topics, but {kv.Value} were requested.");
+                    }
+                }
+
+                categoryCountsJson = JsonSerializer.Serialize(normalizedCounts);
+            }
+            else
+            {
+                if (request.TotalQuestions < MIN_QUESTIONS || request.TotalQuestions > MAX_QUESTIONS)
+                    throw new ArgumentException("Total questions must be between " + MIN_QUESTIONS + " and " + MAX_QUESTIONS + ".");
+
+                if (request.EasyCount + request.MediumCount + request.HardCount != request.TotalQuestions)
+                    throw new ArgumentException("Sum of difficulty counts must equal TotalQuestions.");
+
+                totalQuestions = request.TotalQuestions;
+                easyCount = request.EasyCount;
+                mediumCount = request.MediumCount;
+                hardCount = request.HardCount;
+
+                // Availability sanity check so admin cannot save an impossible configuration
+                var availableCount = await _context.Questions
+                    .IgnoreQueryFilters()
+                    .CountAsync(q => q.Status && (request.Topics.Contains(q.SubTopic) || request.Topics.Contains(q.Category)));
+
+                if (availableCount == 0)
+                    throw new InvalidOperationException("There are zero questions available in the database for the selected topics!");
+            }
 
             int timeLimit = request.TimeLimitMinutes;
             if (timeLimit < TestConfigurationConstants.MinTimeLimitMinutes || timeLimit > TestConfigurationConstants.MaxTimeLimitMinutes)
@@ -49,14 +133,6 @@ namespace AptitudeTest.Infrastructure.Services
 
             var tenantId = _tenantService.GetTenantId();
             if (string.IsNullOrEmpty(tenantId)) throw new InvalidOperationException("TenantId cannot be null.");
-
-            // Availability sanity check so admin cannot save an impossible configuration
-            var availableCount = await _context.Questions
-                .IgnoreQueryFilters()
-                .CountAsync(q => q.Status && (request.Topics.Contains(q.SubTopic) || request.Topics.Contains(q.Category)));
-
-            if (availableCount == 0)
-                throw new InvalidOperationException("There are zero questions available in the database for the selected topics!");
 
             var topicsJson = JsonSerializer.Serialize(request.Topics);
             var maxWarnings = request.MaxWarnings < TestConfigurationConstants.MinMaxWarnings
@@ -79,10 +155,14 @@ namespace AptitudeTest.Infrastructure.Services
                     CandidateUserId = candidateId,
                     CreatedByAdminUserId = adminUserId,
                     CreatedAt = DateTime.UtcNow,
-                    TotalQuestions = request.TotalQuestions,
-                    EasyCount = request.EasyCount,
-                    MediumCount = request.MediumCount,
-                    HardCount = request.HardCount,
+                    TotalQuestions = totalQuestions,
+                    EasyCount = easyCount,
+                    MediumCount = mediumCount,
+                    HardCount = hardCount,
+                    CategoryCountsJson = categoryCountsJson,
+                    EasyPercentage = easyPct,
+                    MediumPercentage = mediumPct,
+                    HardPercentage = hardPct,
                     TopicsJson = topicsJson,
                     TimeLimitMinutes = timeLimit,
                     NegativeMarkingEnabled = request.NegativeMarkingEnabled,
@@ -134,22 +214,21 @@ namespace AptitudeTest.Infrastructure.Services
                     catch { }
                 }
 
+                Dictionary<string, int>? categoryCounts = null;
+                if (!string.IsNullOrWhiteSpace(config.CategoryCountsJson))
+                {
+                    try
+                    {
+                        categoryCounts = JsonSerializer.Deserialize<Dictionary<string, int>>(config.CategoryCountsJson);
+                    }
+                    catch { }
+                }
+
                 var allAvailableQuestions = await _context.Questions
                     .IgnoreQueryFilters()
                     .Include(q => q.Options)
                     .Where(q => q.Status && (topics.Contains(q.SubTopic) || topics.Contains(q.Category)))
                     .ToListAsync();
-
-                var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
-                var mediumAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
-                var hardAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
-
-                var actualEasyCount = Math.Min(config.EasyCount, easyAvailable.Count);
-                var actualMediumCount = Math.Min(config.MediumCount, mediumAvailable.Count);
-                var actualHardCount = Math.Min(config.HardCount, hardAvailable.Count);
-
-                if (actualEasyCount == 0 && actualMediumCount == 0 && actualHardCount == 0)
-                    throw new InvalidOperationException("There are zero active questions available in the database for the configured topics.");
 
                 var seenQuestionIds = await _context.TestQuestions
                     .IgnoreQueryFilters()
@@ -160,33 +239,49 @@ namespace AptitudeTest.Infrastructure.Services
                 var seenSet = new HashSet<Guid>(seenQuestionIds);
                 var rng = new Random();
 
-                List<Question> SelectQuestions(List<Question> pool, int count)
+                List<Question> selectedQuestions;
+                string questionsPerTopicMetadata;
+
+                if (categoryCounts != null && categoryCounts.Any(kv => kv.Value > 0))
                 {
-                    var selected = new List<Question>();
-                    var unseen = pool.Where(q => !seenSet.Contains(q.Id)).ToList();
-                    var seen = pool.Where(q => seenSet.Contains(q.Id)).ToList();
+                    selectedQuestions = SelectQuestionsByCategoryAndDifficulty(
+                        allAvailableQuestions,
+                        categoryCounts,
+                        config.EasyCount,
+                        config.MediumCount,
+                        config.HardCount,
+                        seenSet,
+                        rng);
 
-                    while (selected.Count < count && unseen.Any())
-                    {
-                        var idx = rng.Next(unseen.Count);
-                        selected.Add(unseen[idx]);
-                        unseen.RemoveAt(idx);
-                    }
+                    if (!selectedQuestions.Any())
+                        throw new InvalidOperationException("There are zero active questions available in the database for the configured topics and categories.");
 
-                    while (selected.Count < count && seen.Any())
-                    {
-                        var idx = rng.Next(seen.Count);
-                        selected.Add(seen[idx]);
-                        seen.RemoveAt(idx);
-                    }
+                    questionsPerTopicMetadata = config.CategoryCountsJson;
+                }
+                else
+                {
+                    var easyAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Easy).ToList();
+                    var mediumAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Medium).ToList();
+                    var hardAvailable = allAvailableQuestions.Where(q => q.Difficulty == Difficulty.Hard).ToList();
 
-                    return selected;
+                    var actualEasyTarget = Math.Min(config.EasyCount, easyAvailable.Count);
+                    var actualMediumTarget = Math.Min(config.MediumCount, mediumAvailable.Count);
+                    var actualHardTarget = Math.Min(config.HardCount, hardAvailable.Count);
+
+                    if (actualEasyTarget == 0 && actualMediumTarget == 0 && actualHardTarget == 0)
+                        throw new InvalidOperationException("There are zero active questions available in the database for the configured topics.");
+
+                    var pickedIds = new HashSet<Guid>();
+                    selectedQuestions = new List<Question>();
+                    selectedQuestions.AddRange(PickFromPool(easyAvailable, actualEasyTarget, seenSet, pickedIds, rng));
+                    selectedQuestions.AddRange(PickFromPool(mediumAvailable, actualMediumTarget, seenSet, pickedIds, rng));
+                    selectedQuestions.AddRange(PickFromPool(hardAvailable, actualHardTarget, seenSet, pickedIds, rng));
+                    questionsPerTopicMetadata = "auto";
                 }
 
-                var selectedQuestions = new List<Question>();
-                selectedQuestions.AddRange(SelectQuestions(easyAvailable, actualEasyCount));
-                selectedQuestions.AddRange(SelectQuestions(mediumAvailable, actualMediumCount));
-                selectedQuestions.AddRange(SelectQuestions(hardAvailable, actualHardCount));
+                var actualEasyCount = selectedQuestions.Count(q => q.Difficulty == Difficulty.Easy);
+                var actualMediumCount = selectedQuestions.Count(q => q.Difficulty == Difficulty.Medium);
+                var actualHardCount = selectedQuestions.Count(q => q.Difficulty == Difficulty.Hard);
 
                 var nowUtc = DateTime.UtcNow;
 
@@ -229,7 +324,7 @@ namespace AptitudeTest.Infrastructure.Services
                     SubmissionReason = "Manual",
                     TimeLimitMinutes = config.TimeLimitMinutes,
                     TopicsIncluded = config.TopicsJson,
-                    QuestionsPerTopic = "auto",
+                    QuestionsPerTopic = questionsPerTopicMetadata,
                     DifficultyDistribution = $"E:{actualEasyCount},M:{actualMediumCount},H:{actualHardCount}",
                     QuestionOrderJson = JsonSerializer.Serialize(qOrder),
                     OptionOrdersJson = optionOrdersJson
@@ -258,6 +353,127 @@ namespace AptitudeTest.Infrastructure.Services
 
                 return newTest.Id;
             });
+        }
+
+        private static List<Question> PickFromPool(
+            List<Question> pool,
+            int count,
+            HashSet<Guid> seenSet,
+            HashSet<Guid> pickedIds,
+            Random rng)
+        {
+            var selected = new List<Question>();
+            if (count <= 0) return selected;
+
+            var unseen = pool.Where(q => !pickedIds.Contains(q.Id) && !seenSet.Contains(q.Id)).ToList();
+            var seen = pool.Where(q => !pickedIds.Contains(q.Id) && seenSet.Contains(q.Id)).ToList();
+
+            while (selected.Count < count && unseen.Any())
+            {
+                var idx = rng.Next(unseen.Count);
+                var chosen = unseen[idx];
+                selected.Add(chosen);
+                pickedIds.Add(chosen.Id);
+                unseen.RemoveAt(idx);
+            }
+
+            while (selected.Count < count && seen.Any())
+            {
+                var idx = rng.Next(seen.Count);
+                var chosen = seen[idx];
+                selected.Add(chosen);
+                pickedIds.Add(chosen.Id);
+                seen.RemoveAt(idx);
+            }
+
+            return selected;
+        }
+
+        /// <summary>
+        /// Selects exact per-category question quotas while matching global difficulty targets derived from admin percentages.
+        /// Processes tighter category pools first and backfills any local difficulty shortage within the same category.
+        /// </summary>
+        private static List<Question> SelectQuestionsByCategoryAndDifficulty(
+            List<Question> allAvailableQuestions,
+            Dictionary<string, int> categoryCounts,
+            int targetEasy,
+            int targetMedium,
+            int targetHard,
+            HashSet<Guid> seenSet,
+            Random rng)
+        {
+            var pickedIds = new HashSet<Guid>();
+            var selected = new List<Question>();
+
+            int remEasy = Math.Max(0, targetEasy);
+            int remMedium = Math.Max(0, targetMedium);
+            int remHard = Math.Max(0, targetHard);
+
+            var poolByCategory = allAvailableQuestions
+                .GroupBy(q => q.Category ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            var orderedEntries = categoryCounts
+                .Where(kv => kv.Value > 0)
+                .OrderBy(kv =>
+                {
+                    poolByCategory.TryGetValue(kv.Key, out var p);
+                    return (p?.Count ?? 0) - kv.Value;
+                })
+                .ToList();
+
+            foreach (var entry in orderedEntries)
+            {
+                if (!poolByCategory.TryGetValue(entry.Key, out var catPool) || !catPool.Any())
+                    continue;
+
+                int catQuota = Math.Min(entry.Value, catPool.Count);
+                var (catEasyTarget, catMedTarget, catHardTarget) =
+                    DifficultyAllocationHelper.AllocateCounts(catQuota, remEasy, remMedium, remHard);
+
+                var catPicked = new List<Question>();
+
+                var ePicked = PickFromPool(catPool.Where(q => q.Difficulty == Difficulty.Easy).ToList(), catEasyTarget, seenSet, pickedIds, rng);
+                catPicked.AddRange(ePicked);
+                remEasy = Math.Max(0, remEasy - ePicked.Count);
+
+                var mPicked = PickFromPool(catPool.Where(q => q.Difficulty == Difficulty.Medium).ToList(), catMedTarget, seenSet, pickedIds, rng);
+                catPicked.AddRange(mPicked);
+                remMedium = Math.Max(0, remMedium - mPicked.Count);
+
+                var hPicked = PickFromPool(catPool.Where(q => q.Difficulty == Difficulty.Hard).ToList(), catHardTarget, seenSet, pickedIds, rng);
+                catPicked.AddRange(hPicked);
+                remHard = Math.Max(0, remHard - hPicked.Count);
+
+                // Backfill within the same category if a particular difficulty was short, prioritizing remaining difficulty needs
+                int shortfall = catQuota - catPicked.Count;
+                if (shortfall > 0)
+                {
+                    var remByNeed = new[]
+                    {
+                        (Diff: Difficulty.Easy, Need: remEasy),
+                        (Diff: Difficulty.Medium, Need: remMedium),
+                        (Diff: Difficulty.Hard, Need: remHard)
+                    }
+                    .OrderByDescending(x => x.Need)
+                    .ToList();
+
+                    foreach (var tier in remByNeed)
+                    {
+                        if (shortfall <= 0) break;
+                        var extra = PickFromPool(catPool.Where(q => q.Difficulty == tier.Diff).ToList(), shortfall, seenSet, pickedIds, rng);
+                        catPicked.AddRange(extra);
+                        shortfall -= extra.Count;
+                        if (tier.Diff == Difficulty.Easy) remEasy = Math.Max(0, remEasy - extra.Count);
+                        else if (tier.Diff == Difficulty.Medium) remMedium = Math.Max(0, remMedium - extra.Count);
+                        else remHard = Math.Max(0, remHard - extra.Count);
+                    }
+                }
+
+                selected.AddRange(catPicked);
+            }
+
+            return selected;
         }
 
         private static string BuildOptionOrdersJson(List<Question> questions, bool shuffleOptions, Random rng)
