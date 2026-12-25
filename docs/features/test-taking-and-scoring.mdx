@@ -1,0 +1,45 @@
+---
+title: "Test Taking & Scoring"
+description: "Session rules, elapsed timing, difficulty point values, optional negative marking, leveling, and global rank."
+---
+
+## Test-Taking Experience
+
+* **FR-4.1:** Present questions one at a time (or scrollable/paginated — TBD), allowing navigation between answered and unanswered questions prior to submission.
+* **FR-4.2:** Track elapsed time from test start to submission and persist it on `Test.ElapsedTime`.
+* **FR-4.3 (Single-Session Policy):** Candidates **cannot save and resume** a test later. Closing the browser or navigating away before submitting marks the `Test` as `Incomplete`, and that instance cannot be re-attempted.
+* **FR-4.4:** Calculate and persist raw score, percentage score, and points earned upon submission.
+* **FR-4.5:** Display a post-submission results summary showing per-question correctness and explanation (when available).
+* **Zero-Answer Edge Case:** Submitting a test with zero answered questions is accepted and scored as `0`.
+
+---
+
+## Scoring & Optional Negative Marking
+
+| Difficulty | Points Awarded (Correct) |
+| :--- | :--- |
+| Easy | 4 |
+| Medium | 4 |
+| Hard | 4 |
+
+* **FR-5.1 & FR-5.2:** Candidates earn points for correct answers and accumulate them across completed tests on `CandidateProfile`.
+* **FR-5.2a–c (Optional Negative Marking):**
+  * Admins can toggle negative marking per test at creation time (`FR-5.2b`).
+  * When enabled, an **incorrect attempted answer deducts 1 point**.
+  * **Unanswered questions** incur **0 deduction** whether negative marking is enabled or disabled.
+
+---
+
+## Levels & Global Rank
+
+### Level Progression
+Candidates advance automatically in order:
+
+`Beginner` → `Intermediate` → `Skilled` → `Advanced` → `Expert` → `Master` → `Grandmaster`
+
+* **FR-5.3:** Automatic promotion once cumulative points meet or exceed Admin-configured level thresholds (to be finalized before implementation).
+* **FR-5.4:** Candidate's current level populates Admin default test configuration presets (`FR-3.4`).
+
+### Tenant-Scoped Global Rank
+* **FR-5.5:** Global rank equals the candidate's position among all candidates **within the same tenant**, ordered descending by cumulative points.
+* **FR-5.6:** Recomputed whenever cumulative points change (real-time or defined refresh interval).

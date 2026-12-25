@@ -1,0 +1,41 @@
+---
+title: "User Dashboard"
+description: "Candidate performance metrics, charts, global rank, test history, and pagination behavior."
+---
+
+## Purpose
+
+The **User Dashboard** gives each authenticated candidate a cumulative summary of their performance across all completed and incomplete tests within their tenant.
+
+---
+
+## Functional Requirements
+
+* **FR-1.1:** Display total **easy** questions solved by the candidate across all tests.
+* **FR-1.2:** Display total **medium** questions solved by the candidate.
+* **FR-1.3:** Display total **hard** questions solved by the candidate.
+* **FR-1.4:** Display the candidate's **average score per test**: `(sum of percentage scores across completed tests) / (number of completed tests)`.
+* **FR-1.5:** Display the count of **incomplete** tests (started but not submitted).
+* **FR-1.6:** Display a paginated list of previous tests showing at minimum: date taken, topics, score/marks, and elapsed time.
+* **FR-1.7:** Display the candidate's **current global rank** within their tenant based on cumulative points.
+* **FR-1.8:** Visualize `FR-1.1` through `FR-1.4` (difficulty counts and average score) as charts/graphs in addition to numeric values.
+
+---
+
+## Business Rules & Edge Cases
+
+* **What counts as "Solved":** A question is counted once submitted as part of a completed test, regardless of correctness.
+* **Default Sort Order:** Previous tests sort newest-first.
+* **Zero History State:** A candidate with zero completed tests sees `0` for all statistics and a clearly labeled empty test list (not an error).
+* **Incomplete Tests:** Shown on the dashboard for the candidate's record, with **no resume option** (incomplete tests cannot be re-attempted).
+
+---
+
+## Pagination Rules
+
+* Default page size is **10 tests per page**; clients may request up to a maximum of **50 tests per page**.
+* API pagination responses return three fields so the UI can render page controls accurately:
+  1. The slice of test records for the requested page
+  2. Total test count (e.g., `47`)
+  3. Total page count (e.g., `5`)
+* If a candidate has 10 or fewer tests, only one page exists and pagination controls are hidden.

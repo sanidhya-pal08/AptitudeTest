@@ -1,0 +1,38 @@
+---
+title: "Architecture & User Roles"
+description: "Decoupled REST API architecture, multi-tenant role capabilities, assumptions, and dependencies."
+---
+
+## Product Perspective
+
+The platform is a standalone web application composed of:
+
+* **Backend:** ASP.NET Core 10 Web API following Clean Architecture with CQRS (`MediatR`) and Entity Framework Core (`EF Core`) on SQL Server.
+* **Frontend:** Blazor WebAssembly single-page client.
+
+Because the REST API is decoupled from the Blazor frontend, all candidate-, admin-, and moderator-facing capabilities are exposed through **documented, versioned REST endpoints** so external applications (and future mobile apps) can embed or integrate test assignment, scoring, question browsing, and question-bank management directly.
+
+---
+
+## User Roles
+
+| Role | Description | Key Capabilities |
+| :--- | :--- | :--- |
+| **Candidate** | Registered end user practicing aptitude tests. | Take Admin-assigned tests, browse `Approved` + `Active` questions in their tenant's question bank, view personal dashboard, and view tenant global rank. |
+| **Admin** | Manages the tenant's question bank, tests, defaults, and activity. | Add/edit/archive/delete questions, bulk CSV/XLS upload, review questions, create and assign tests, configure defaults, and view candidate/admin activity. |
+| **Moderator** | Reviews and validates question content within a tenant. | View and manage the `Pending Review` queue, approve or reject questions with comments, and view relevant review activity; cannot create/assign tests or delete/archive questions. |
+
+---
+
+## Key Assumptions & Dependencies
+
+### Assumptions
+* Candidates must register and authenticate (email + password) before accessing the dashboard, question bank, or assigned tests.
+* Each candidate has one account and one running set of statistics.
+* Tests are single-player and untimed unless a time limit is configured; candidates cannot create or reassign tests.
+* Single language (English) for this version.
+
+### Dependencies
+* **EF Core + SQL Server** for relational persistence.
+* **JWT authentication and role-based authorization** (`Candidate`, `Admin`, `Moderator`).
+* **CSV/XLS parsing library** for Admin bulk question uploads.

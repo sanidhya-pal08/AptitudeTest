@@ -1,0 +1,31 @@
+---
+title: "Test Creation & Assignment"
+description: "Admin test configuration, difficulty validation, non-repeat question selection, and candidate instances."
+---
+
+## Purpose
+
+Tests are **created and assigned solely by Admins**. When an Admin assigns a test configuration to multiple candidates, the platform generates a **separate `Test` instance per candidate** with independent status, answers, scoring, elapsed time, and selected questions.
+
+---
+
+## Functional Requirements
+
+* **FR-3.1 (Topic & Candidate Selection):** Admin selects one or more topics from the category taxonomy and assigns the test to one or more candidates.
+* **FR-3.2 (Question Count Bounds):** Total questions per test must be between **10 (minimum)** and **100 (maximum)**.
+* **FR-3.3 (Difficulty Split):** Admin configures counts for **Easy**, **Medium**, and **Hard** questions.
+* **FR-3.4 (Level-Based Defaults):** Admin can configure default topic, count, and difficulty templates pre-populated from a candidate's current level (`FR-5.4`) for 1-action assignment.
+* **FR-3.5 (Question Selection & Persistence):** For each requested topic/difficulty slice, the algorithm draws random matching questions from the `Approved` + `Active` pool and persists fixed rows in `TestQuestion` (`TestId`, `QuestionId`, `DisplayOrder`).
+* **FR-3.6 (Sum Validation):** `Easy + Medium + Hard` must strictly equal the total question count before test creation succeeds.
+
+---
+
+## Non-Repeat & Validation Rules
+
+* **Unseen Questions First:** For each candidate's new `Test` instance, selection prioritizes questions the candidate has **not seen in prior tests**; previously seen questions are reused only if the unseen pool is smaller than the requested count.
+* **No In-Test Duplicates:** The same question never appears twice in the same test.
+* **Insufficient Pool Rejection:** If selected topics/difficulties contain fewer available questions than requested (for instance, requesting more Hard questions than exist), the system **rejects creation with a validation error** rather than silently substituting another difficulty.
+
+### Acceptance Criteria
+* **Valid Split:** Assigning 20 questions (`10 Easy / 5 Medium / 5 Hard`) across *Percentages* and *Time & Work* generates exactly 20 unique matching questions for that candidate.
+* **Below Minimum:** Attempting to create a 5-question test is rejected because `5 < 10` (`FR-3.2`).

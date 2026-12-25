@@ -1,0 +1,47 @@
+---
+title: "Aptitude Test Practice Platform"
+description: "Functional Specifications for the multi-tenant Aptitude Test Practice Platform (ASP.NET Core 10 + Blazor WebAssembly)."
+---
+
+## Overview
+
+The **Aptitude Test Practice Platform** is a multi-tenant web application that lets candidates practice **quantitative, logical, verbal, and analytical aptitude** questions under a scored, level-based system, while allowing administrators and moderators to manage the question bank, review questions, assign tests, and monitor tenant activity.
+
+* **Backend:** ASP.NET Core 10 Web API (Clean Architecture, CQRS/MediatR, EF Core)
+* **Frontend:** Blazor WebAssembly
+* **Document Status:** Draft v0.5 (August 20, 2026)
+
+---
+
+## Scope
+
+### In Scope
+* Candidate-facing dashboard and homepage; Admin-facing test creation and assignment flow
+* Test-taking, submission, and scoring experience
+* Points and level-progression system (`Beginner` through `Grandmaster`)
+* Question bank quality assurance and mandatory pre-publication review
+* Admin/moderator question bank and activity management
+* Multi-tenant data isolation (tenant-scoped users, questions, tests, assignments, and activity)
+* Core data models for `Tenant`, `User`, `CandidateProfile`, `Question`, `Test`, and `AdminProfile`
+* Designed with a future mobile app in mind via decoupled REST APIs
+
+### Out of Scope (v0.5)
+* Payment / subscription handling
+* Social features (leaderboards beyond global rank, friend challenges)
+* Multi-language support (English only in this version)
+
+---
+
+## Key Definitions
+
+| Term | Definition |
+| :--- | :--- |
+| **Candidate** | Registered end user who takes practice aptitude tests. |
+| **Admin** | Privileged user who manages the tenant's question bank, creates/assigns tests, configures defaults, and oversees tenant activity. |
+| **Moderator** | Restricted privileged user who reviews and validates pending questions; cannot create/assign tests or delete/archive questions. |
+| **Test** | Candidate-specific instance of an Admin-created test assignment with fixed questions, answers, status, elapsed time, and score. |
+| **Question Bank** | Tenant-scoped repository of questions. Only `Approved` and `Active` questions are visible to candidates. |
+| **Global Rank** | Candidate's rank relative to all other candidates in the same tenant, based on cumulative points. |
+| **Tenant** | Logically isolated organization boundary isolating users, questions, tests, assignments, and activity. |
+| **FR / NFR** | Functional Requirement (`FR-<section>.<number>`) / Non-Functional Requirement identifier for specification-to-test traceability. |
+| **JWT** | JSON Web Token used for authentication and role-based authorization. |

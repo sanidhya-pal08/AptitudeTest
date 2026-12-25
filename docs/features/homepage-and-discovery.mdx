@@ -1,0 +1,28 @@
+---
+title: "Homepage & Topic Discovery"
+description: "Assigned test surface, category progress bars, topic recommendations, and question browsing."
+---
+
+## Purpose
+
+The **Homepage** serves as the candidate's primary discovery and launch view (distinct from the statistics-focused Dashboard).
+
+---
+
+## Functional Requirements
+
+* **FR-2.1 (Assigned Tests):** Prominently display any tests created and assigned by an Admin that are ready for the candidate to take. Candidates do not create their own tests.
+* **FR-2.2 (Category Progress Bars):** Display a progress bar per question category/type calculated as:
+  `(unique questions solved in category) / (total questions in category)`.
+* **FR-2.3 (Recommended Tests):** Display topics where the candidate has solved the **fewest questions relative to that topic's pool size**.
+* **FR-2.4 (Browse Question Bank):** Allow candidates to browse all categories and inspect approved, active questions within a selected category.
+
+---
+
+## Business Rules & Edge Cases
+
+* **Empty Topic Exclusion:** Recommended topics (`FR-2.3`) exclude any category with zero available questions.
+* **Brand-New Candidate:** With zero history, recommendations span all non-empty categories equally.
+
+### Acceptance Criteria Example
+Given a candidate has solved `5 of 50` questions in **Number System** and `40 of 50` in **Algebra**, generated recommendations rank **Number System** above **Algebra**.

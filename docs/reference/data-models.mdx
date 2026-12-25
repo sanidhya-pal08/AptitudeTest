@@ -1,0 +1,89 @@
+---
+title: "Data Models & Relationships"
+description: "Core EF Core entities, tenant-scoped fields, and entity relationship overview."
+---
+
+## User & Role Profiles
+
+### `User`
+All roles share a single tenant-scoped `User` table; role-specific fields live in 1:1 child tables keyed by `UserId`.
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `Id` | `Guid (PK)` | Unique user identifier across all roles. |
+| `TenantId` | `Guid (FK)` | Required tenant boundary for multi-tenant isolation. |
+| `Role` | `enum` | `Candidate \| Admin \| Moderator`. |
+| `Email` | `string` | Unique login identifier. |
+| `PasswordHash` | `string` | Salted credential hash (never plaintext). |
+
+### `CandidateProfile` (1:1 Child for `Role = Candidate`)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `UserId` | `Guid (PK, FK)` | One-to-one key with `User`. |
+| `QuestionStatsByCategory` | child table | Per-category, per-difficulty solved counts. |
+| `Points` | `int` | Cumulative points earned. |
+| `Level` | `enum/string` | `Beginner` through `Grandmaster`. |
+| `TestsGiven` | relation | Completed `Test` records. |
+| `IncompleteTests` | relation | `Test` records with `Status = Incomplete`. |
+| `Accuracy` | `decimal` | All-time percentage answered correctly. |
+| `GlobalRank` | `int (computed)` | Rank within tenant ordered by `Points`. |
+
+### `AdminProfile` (1:1 Child for `Role = Admin / Moderator`)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `UserId` | `Guid (PK, FK)` | One-to-one key with `User`. |
+| `ActivityLog` | relation | `AdminActivityLogEntry` audit entries for review and test actions. |
+
+---
+
+## `Question` & `QuestionOption`
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `Id` | `Guid (PK)` | Unique question ID. |
+| `TenantId` | `Guid (FK)` | Required tenant boundary. |
+| `Category` / `SubTopic` | `string / FK` | Taxonomy placement. |
+| `Difficulty` | `enum` | `Easy \| Medium \| Hard`. |
+| `Image` | `string (URL, nullable)` | Optional blob/object storage image URL. |
+| `Options` | `QuestionOption` child table | `Id`, `QuestionId`, `OptionText`, `DisplayOrder` (variable choice count). |
+| `CorrectAnswer` | `string / FK` | Correct `QuestionOption` reference. |
+| `Explanation` | `string (nullable)` | Post-submission explanation. |
+| `ReviewStatus` | `enum` | `PendingReview \| Approved \| Rejected`. |
+| `ReviewedByUserId` | `Guid (FK, nullable)` | Admin/Moderator reviewer ID. |
+| `ReviewComments` | `string (nullable)` | Rejection or review feedback. |
+| `Status` | `enum` | `Active \| Archived \| Deleted`. |
+
+---
+
+## `Test` & `TestQuestion`
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `Id` | `Guid (PK)` | Unique test instance ID. |
+| `TenantId` | `Guid (FK)` | Required tenant boundary. |
+| `UserId` | `Guid (FK)` | Owning Candidate `UserId`. |
+| `CreatedByAdminUserId` | `Guid (FK)` | Assigning Admin `UserId`. |
+| `TopicsIncluded` | relation / JSON | Topics selected at creation. |
+| `NumberOfQuestions` | `int` | `10`–`100` questions. |
+| `QuestionsPerTopic` | relation / JSON | Breakdown per topic. |
+| `DifficultyDistribution` | relation / JSON | Easy / Medium / Hard counts. |
+| `ElapsedTime` | `TimeSpan / int` | Duration from start to submission. |
+| `PercentageScore` | `decimal` | Percentage score earned. |
+| `OverallScore` | `int` | Raw points earned. |
+| `Status` | `enum` | `Incomplete \| Completed`. |
+| `AssignedQuestions` | `TestQuestion` child table | Fixed question list (`Id`, `TestId`, `QuestionId`, `DisplayOrder`). |
+
+---
+
+## Entity Relationship Summary
+
+```text
+User (Role=Candidate)  1 ── 1  CandidateProfile
+User (Role=Candidate)  1 ── *  Test
+Test                   * ── *  Question  (via TestQuestion, respecting non-repeat rules)
+Question               * ── 1  User (Role=Admin/Moderator reviewer)
+User (Admin/Moderator) 1 ── 1  AdminProfile
+AdminProfile           1 ── *  AdminActivityLogEntry
+```

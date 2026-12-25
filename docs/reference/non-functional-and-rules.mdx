@@ -1,0 +1,35 @@
+---
+title: "Non-Functional Requirements & Business Rules"
+description: "Performance targets, JWT/RBAC security constraints, usability rules, and consolidated business rules."
+---
+
+## Non-Functional Requirements (Draft)
+
+### Performance
+* **NFR-1.1:** Dashboard and homepage API responses should return within **500ms** under normal load (single-instance, low concurrent users).
+* **NFR-1.2:** Test generation (`FR-3.x`) should complete within **5 seconds** for the maximum size of 100 questions.
+
+### Security
+* **NFR-2.1:** All API endpoints except registration and login require a valid **JWT**.
+* **NFR-2.2:** Admin and Moderator endpoints enforce role-based authorization and reject Candidate tokens with **HTTP 403**.
+* **NFR-2.3:** Passwords are stored using a **salted hash** (e.g., ASP.NET Core Identity hasher), never plaintext.
+* **NFR-2.4:** `CorrectAnswer` values **must not be included** in API responses served to a candidate during an in-progress test.
+
+### Usability
+* **NFR-5.1:** All empty states (zero tests, zero questions in a category, etc.) display a clear message rather than a blank or error screen.
+
+---
+
+## Consolidated Business Rules Summary
+
+| Rule | Value / Behavior | Source |
+| :--- | :--- | :--- |
+| Question count per test | Minimum `10`, maximum `100` | `FR-3.2` |
+| Points per correct answer | Easy: `4`, Medium: `4`, Hard: `4` | Section 4.5.1 |
+| Level progression | `Beginner → Intermediate → Skilled → Advanced → Expert → Master → Grandmaster` | Section 4.5.2 |
+| Level thresholds | TBD — must be defined prior to implementation | Section 4.5.2 |
+| Difficulty sum validation | `Easy + Medium + Hard` must equal total count | `FR-3.6` |
+| Soft-deleted questions | Excluded from new tests; retained in past results | Section 4.8.2 |
+| Test creation & assignment | Admin creates/assigns; separate `Test` instance per candidate | Section 4.3 |
+| Candidate question browsing | Allowed only for `Approved` and `Active` questions in tenant | `FR-2.4`, `FR-7.2` |
+| Candidate question reporting | Out of scope / not supported | `FR-7.1` |

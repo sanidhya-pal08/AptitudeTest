@@ -1,0 +1,24 @@
+---
+title: "Categories & Question Taxonomy"
+description: "Aptitude category hierarchy, extensible storage, tenant isolation, LaTeX math, and question images."
+---
+
+## Category Structure
+
+Every question belongs to **one top-level category** and **one sub-topic** (`FR-6.1`):
+
+| Category | Sub-Topics |
+| :--- | :--- |
+| **Quantitative Aptitude** | Percentages; Profit & Loss; Speed/Distance/Time; Permutations & Combinations; Number System; Geometry; Time & Work; Ratio & Proportion; Simple & Compound Interest; Probability; Algebra; Data Interpretation |
+| **Logical Reasoning** | Puzzles; Family Relations; Coding-Decoding; Directions; Clocks & Calendars; Analogies |
+| **Verbal Ability** | Para Jumbles; Reading Comprehension; Grammar; Vocabulary |
+| **Analytical Reasoning** | Pattern Recognition; Data Sufficiency; Critical Thinking; Statement & Conclusion |
+
+---
+
+## Taxonomy & Content Requirements
+
+* **FR-6.2 (Data-Driven Taxonomy):** Categories and sub-topics are stored as data rather than hardcoded enums so Admins can extend them without code changes.
+* **FR-6.3 (LaTeX Math Support):** Mathematical formulas in questions or answer options are stored in **LaTeX notation** and rendered by a LaTeX renderer on the Blazor client.
+* **FR-6.4 (Supporting Images):** Admins can upload an optional image per question to blob/object storage; only the resulting URL is stored on `Question.Image` and rendered alongside the prompt.
+* **FR-6.5 (Multi-Tenant Isolation):** All Candidates, Admins, and Moderators can access only users, questions, tests, assignments, and activity scoped to their `TenantId`.

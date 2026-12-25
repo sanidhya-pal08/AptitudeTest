@@ -1,0 +1,50 @@
+---
+title: "Code vs. Docs Inconsistencies"
+description: "Audit comparing the Draft v0.5 Mintlify specification against the current multi-tenant AptitudeTest codebase."
+---
+
+<Warning>
+**Specification Drift Notice (Draft v0.5 vs. Codebase):** The existing documentation pages describe the original **v0.5 single/early-tenant CQRS & Moderation design**. The live codebase implements a **service-layered 3-role multi-tenant architecture** with SQL Server Row-Level Security (RLS), globally unique email login, a SuperAdmin-managed `GLOBAL` question bank, on-demand `TestConfiguration` generation, resumable timed exams with autosave and integrity proctoring, and `-0.25` negative marking over `decimal(18,2)` scoring.
+</Warning>
+
+## Critical Drift Callouts
+
+<Warning>
+**Security, Roles & Tenant Isolation:**
+- Roles are `SuperAdmin`, `TenantAdmin`, and `Candidate` (`AppRoles.cs`). The documented `Moderator` role and `Moderator` review queue do **not** exist.
+- `POST /api/Auth/Register` requires `[Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]` — public self-registration is disabled.
+- Emails and usernames are globally unique (`GlobalUniqueUserValidator.cs`), so `POST /api/Auth/Login` takes `email` + `password` only (no organization code).
+- `TenantId` is `string` (`nvarchar(64)` — org slug such as `default` or `org1`, `"GLOBAL"`, or `"PLATFORM"`), enforced by EF Core query filters, `SaveChanges` guards, and SQL Server RLS (`Security.TenantIsolationPolicy`), rather than a `Guid` foreign key.
+</Warning>
+
+<Warning>
+**Question Bank, Media & Moderation:**
+- Questions live in a shared `"GLOBAL"` bank controlled exclusively by `SuperAdmin` (`QuestionController.cs`, `UploadController.cs`). `TenantAdmin` has read-only access at `/question-bank`, and **Candidates cannot browse the Question Bank** (`QuestionBank.razor`).
+- The documented `Pending Review` -> `Approved` moderation workflow (`ReviewStatus`, `ReviewedByUserId`, `ReviewComments`) does not exist; `Question` uses `bool Status` (`Active`/`Archived`) and `bool LockOptionOrder`.
+- Questions support multiple images (`Question.ImageUrls` as `List<string>`) plus per-option `QuestionOption.ImageUrl`, stored under `Uploads/tenants/global/images/...` and served via HMAC-SHA256 signed `/api/uploads/file` URLs.
+</Warning>
+
+<Warning>
+**Exam Flow, Scoring & Levels:**
+- Admins create a `TestConfiguration` blueprint rather than directly inserting `Test` + `TestQuestion` rows (`TestService.cs`); questions are materialized when the candidate starts (`TestStatus`: `Assigned`, `InProgress`, `Completed`).
+- Exams are timed (`TimeLimitMinutes` 5–180, default 45; `SubmissionGracePeriodSeconds = 60`), support server autosave (`CurrentAnswersJson`), flagging/reordering, and **can be resumed** while `InProgress` before `DeadlineUtc` — contradicting `FR-4.3`.
+- Anti-cheat integrity checks (`DetectTabSwitch`, `BlockCopyPaste`, `RequireFullscreen`, `MaxWarnings` 1–10 default 3, `TestIntegrityEvent`, auto-disqualification on `IntegrityViolation`) are implemented in code but undocumented in v0.5.
+- Scoring awards `1` pt per correct answer (`-0.25m` when `NegativeMarkingEnabled = true`, stored in `decimal(18,2)` `OverallScore`) instead of `4` pts / `-1` pt `int`. Levels use 3 tiers (`Beginner`, `Intermediate`, `Expert`) instead of 7 (`Beginner` through `Grandmaster`).
+</Warning>
+
+## Side-by-Side Comparison Matrix
+
+| Area | v0.5 Docs Claim | Actual Codebase | Source Reference |
+| :--- | :--- | :--- | :--- |
+| **Application Architecture** | Claims CQRS pattern using `MediatR` (`index.mdx`, `overview/architecture-and-roles.mdx`). | No `MediatR` package exists; ASP.NET Core controllers inject service interfaces (`IAuthService`, `IQuestionService`, `ITestService`, `IDashboardService`, `IAdminService`, `ISuperAdminService`) backed by `AptitudeTestDbContext`. | `*.csproj`, `AuthController.cs`, `QuestionController.cs`, `DashboardController.cs` |
+| **User Roles & RBAC** | `Candidate`, `Admin`, `Moderator` with a `Moderator` review queue (`reference/data-models.mdx`, `reference/non-functional-and-rules.mdx`). | `SuperAdmin`, `TenantAdmin`, `Candidate` with `TenantAdminOrSuperAdmin` and `AppPolicies` (`RequireSuperAdmin`, `RequireTenantAdminOrAbove`). No `Moderator` role. | `AptitudeTest.Shared/Constants/AppRoles.cs` |
+| **Registration & Login** | Public self-registration for all roles; only Register & Login skip JWT (`overview/architecture-and-roles.mdx`, `reference/non-functional-and-rules.mdx`). | `POST /api/Auth/Register` requires `RequireTenantAdminOrAbove`. Emails and usernames are globally unique (`EmailIndex`, `UserNameIndex`), allowing org-free `POST /api/Auth/Login` (`email` + `password`). | `AuthController.cs`, `AuthService.cs`, `GlobalUniqueUserValidator.cs` |
+| **Multi-Tenancy & DB Isolation** | `TenantId` modeled as `Guid (FK)`; `Tenant` entity omitted (`reference/data-models.mdx`). | `TenantId` is `string` (`nvarchar(64)`): org slug (`default`, `org1`), `"GLOBAL"`, `"PLATFORM"`. Dual isolation via EF Core filters + `SaveChanges` guards + SQL Server RLS `Security.TenantIsolationPolicy` (`SESSION_CONTEXT`), plus `X-Act-As-Tenant` inspection for `SuperAdmin`. | `Tenant.cs`, `AptitudeTestDbContext.cs`, `TenantCommandInterceptor.cs`, `TenantResolutionMiddleware.cs`, `TenantActAsStateService` |
+| **Question Bank Scope & QA** | Per-tenant question isolation; mandatory `Pending Review` -> `Approved` workflow (`admin/question-qa-and-moderation.mdx`); candidates browse `Approved` + `Active` questions (`features/homepage-and-discovery.mdx`). | Shared `"GLOBAL"` bank only: `SuperAdmin`-only Create/Update/Archive/Delete/BulkUpload/ImageUpload; `TenantAdmin` has read-only access at `/question-bank`; Candidates have no Question Bank access. No `ReviewStatus`, `ReviewedByUserId`, or `ReviewComments` (uses `bool Status` + `bool LockOptionOrder`). | `Question.cs`, `QuestionController.cs`, `UploadController.cs`, `QuestionService.cs`, `AptitudeTest.UI/Pages/QuestionBank.razor` |
+| **Question Media** | Single `Question.Image` blob URL (`reference/data-models.mdx`, `admin/categories-and-taxonomy.mdx`). | `Question.ImageUrls` (`List<string>`) and per-option `QuestionOption.ImageUrl` saved under `Uploads/tenants/global/images/...` and served via HMAC-SHA256 signed `/api/uploads/file` URLs. | `Question.cs`, `UploadController.cs`, `MediaUrlService.cs` |
+| **Homepage & Discovery** | Shows assigned tests, category progress bars (`FR-2.2`), recommended topics (`FR-2.3`), and candidate browsing (`FR-2.4`) (`features/homepage-and-discovery.mdx`). | Renders static role quick-links and 3 feature cards; category progress bars and topic recommendations are not implemented here. | `AptitudeTest.UI/Pages/Home.razor` |
+| **Test Creation & Assignment** | Admins directly create `Test` + `TestQuestion` rows (`FR-3.5`) with level-based defaults (`FR-3.4`, 10–100 bounds) (`features/test-creation-and-assignment.mdx`). | Admin creates a `TestConfiguration` blueprint (category counts + percentage difficulty split or topics + difficulty counts, `TimeLimitMinutes` 5–180 default 45, `ShuffleQuestions`, `ShuffleOptions`, integrity flags). `Test` + `TestQuestion` rows generate on-demand on Start (`MIN_QUESTIONS = 10`, `MAX_QUESTIONS = 100`). | `TestConfiguration.cs`, `CreateTestRequestDto.cs`, `TestService.cs`, `TestConfigurationConstants.cs` |
+| **Test Status & Resumability** | `Test.Status` = `Incomplete` or `Completed`; untimed unless configured; **cannot save and resume** (`FR-4.3`) (`features/user-dashboard.mdx`, `features/test-taking-and-scoring.mdx`). | `TestStatus` = `Assigned`, `InProgress`, `Completed`. Timed sessions (`DeadlineUtc`, auto-submit on timeout, `SubmissionGracePeriodSeconds = 60`), server autosave (`CurrentAnswersJson`), flag/order persistence (`FlaggedQuestionIdsJson`, `QuestionOrderJson`, `OptionOrdersJson`), resumable while `InProgress` before `DeadlineUtc`. | `TestStatus.cs`, `Test.cs`, `TestService.cs`, `TestConfigurationConstants.cs` |
+| **Integrity & Proctoring** | Not covered in Draft v0.5. | Configurable anti-cheat flags (`EnableIntegrityChecks`, `DetectTabSwitch`, `BlockCopyPaste`, `RequireFullscreen`), `MaxWarnings` (1–10, default 3), `TestIntegrityEvent` audit trail, and automatic disqualification on `IntegrityViolation`. | `TestConfiguration.cs`, `Test.cs`, `TestService.cs`, `TestConfigurationConstants.cs` |
+| **Scoring & Candidate Levels** | `4` pts per correct answer, `-1` pt negative marking, `OverallScore` `int`; 7 levels (`Beginner` to `Grandmaster`, thresholds TBD) (`features/test-taking-and-scoring.mdx`, `reference/data-models.mdx`). | `1` pt per correct answer (`correctAnswers * 1`), `-0.25m` per wrong answer when `NegativeMarkingEnabled = true`, `OverallScore` is `decimal(18,2)`. 3 levels (`Beginner`, `Intermediate` > 300 pts, `Expert` > 1000 pts); `GlobalRankPercentage` reflects tenant percentile. | `TestService.cs`, `Test.cs`, `CandidateProfile.cs`, `CandidateLevel.cs` |
+| **Dashboard Pagination** | Default page size `10` (`50` max), paging controls hidden when total `<= 10` (`features/user-dashboard.mdx`). | `GetMyTestHistoryPaged` defaults to `pageSize = 5`. | `DashboardController.cs`, `DashboardService.cs` |

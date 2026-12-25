@@ -1,0 +1,23 @@
+---
+title: "Question QA & Admin / Moderator"
+description: "Pre-publication review workflow, Admin CRUD, transactional CSV/XLS bulk upload, and audit activity logging."
+---
+
+## Question Bank Quality Assurance
+
+* **FR-7.1 (No Candidate Reporting):** Candidate-facing question reporting is out of scope. Quality is enforced via **mandatory pre-publication review**.
+* **FR-7.2 (Strict Availability Gate):** Only questions with **both** `ReviewStatus = Approved` **and** `Status = Active` appear in candidate browsing or test generation.
+
+---
+
+## Admin & Moderator Capabilities
+
+* **FR-8.1 (Create Question):** Admins add questions (category, sub-topic, difficulty, text, optional image, options, correct answer, optional explanation). New questions start as `ReviewStatus = Pending Review` and `Status = Active`.
+* **FR-8.1a (Approval Workflow):** Newly added or edited questions must be reviewed and approved by an Admin or Moderator before going live.
+* **FR-8.2 (Soft Delete & Archive):** Admins can soft-delete (`Deleted`) or `Archived` questions. Soft-deleted/archived questions remain visible in historical test results already taken, but cannot be browsed or added to new tests.
+* **FR-8.3 (Bulk Upload via CSV/XLS):** Transactional per row — invalid rows are reported back with failure reasons without rolling back valid rows.
+  * *Acceptance Criteria:* Uploading 100 CSV rows with 3 invalid difficulty values creates **97 valid questions** and reports the **3 failed rows** and reasons.
+* **FR-8.4 (Edits Trigger Re-Review):** Admins can add/edit explanations or question content; editing question content resets `ReviewStatus` back to `Pending Review`.
+* **FR-8.5 (Pending Review Queue):** Admins and Moderators can approve questions or reject them back to the author with `ReviewComments`.
+* **FR-8.6 (Candidate Activity):** Admins can view candidate tests taken and points earned, filterable by candidate.
+* **FR-8.7 (Audit Trail):** Logs all Admin and Moderator actions (reviews, approvals/rejections, additions, edits, deletions/archives, test creations/assignments) with timestamp and acting user ID.
