@@ -34,8 +34,7 @@
         "group": "Technical Reference",
         "pages": [
           "reference/data-models",
-          "reference/non-functional-and-rules",
-          "reference/code-vs-docs-inconsistencies"
+          "reference/non-functional-and-rules"
         ]
       }
     ]
