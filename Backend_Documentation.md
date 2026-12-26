@@ -91,5 +91,6 @@ This is the entry point of the backend application. It exposes the Infrastructur
 *   **`Controllers/TestController.cs`**:
     *   `POST api/Test/Assign`: Protected by `[Authorize(Roles = "Admin")]`. Accepts the `CreateTestRequestDto` from the Admin UI, extracts the Admin's user ID from the token, and passes execution to `TestService` to generate the test instances.
 *   **`Controllers/QuestionController.cs`**:
+    * `GET api/Question/{id:guid}`: Protected (`Roles:Admin`). Handled by `QuestionController.GetQuestionById`. Params: `Guid id`.
     *   `GET api/Question`: Returns all questions.
     *   `POST api/Question`: Admin-only endpoint to add new questions to the bank.
