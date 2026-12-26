@@ -86,6 +86,7 @@ This is the entry point of the backend application. It exposes the Infrastructur
 *   **`Controllers/DashboardController.cs`**: 
     *   `GET api/Dashboard/me`: Protected by `[Authorize]`. Extracts the logged-in candidate's ID from the JWT and returns their full dashboard statistics.
 *   **`Controllers/AdminController.cs`**:
+    * `GET api/Admin/Users`: Protected (`Roles:Admin`). Handled by `AdminController.GetUsers`. No parameters.
     * `GET api/Admin/Users`: Protected (`Roles:Admin`). Handled by `AdminController.GetUsers`. No parameters. 
     *   `GET api/Admin/Candidates`: Protected by `[Authorize(Roles = "Admin")]`. Returns users eligible for test assignment.
 *   **`Controllers/TestController.cs`**:
