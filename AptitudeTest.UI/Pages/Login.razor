@@ -1,36 +1,34 @@
 @page "/login"
 @layout EmptyLayout
+@using AptitudeTest.Shared.Constants
 @using AptitudeTest.Shared.DTOs
 @using AptitudeTest.UI.Services
 @inject AuthenticationService AuthService
 @inject NavigationManager NavigationManager
 
 <div class="min-h-screen bg-brand-50 flex items-center justify-center p-4">
-    <div class="w-full max-w-[400px] bg-white rounded-xl shadow-xl overflow-hidden relative">
-        <!-- Top Gradient Accent -->
+    <div class="w-full max-w-[420px] bg-white rounded-xl shadow-xl overflow-hidden relative">
         <div class="h-1 w-full bg-gradient-to-r from-brand-dark to-brand-light"></div>
-        
+
         <div class="p-6 sm:p-8">
-            <!-- Header -->
-            <div class="text-center mb-8">
+            <div class="text-center mb-6">
                 <div class="w-12 h-12 bg-brand text-white rounded-full flex items-center justify-center mx-auto mb-4">
                     <i class="ph ph-graduation-cap text-2xl"></i>
                 </div>
                 <h2 class="text-2xl font-bold text-slate-800">EduAptitude</h2>
-                <p class="text-sm text-slate-500 mt-1">Sign in to continue your assessment</p>
+                <p class="text-sm text-slate-500 mt-1">Sign in to your account</p>
             </div>
 
             @if (!string.IsNullOrEmpty(errorMessage))
             {
-                <div class="bg-red-50 text-red-500 text-sm p-3 rounded-lg mb-4 text-center">
+                <div class="bg-red-50 border border-red-100 text-red-600 text-xs sm:text-sm p-3 rounded-lg mb-4 text-center">
                     @errorMessage
                 </div>
             }
 
-            <!-- Form -->
             <EditForm Model="loginModel" OnValidSubmit="HandleLogin">
                 <DataAnnotationsValidator />
-                
+
                 <div class="space-y-4">
                     <!-- Email Field -->
                     <div>
@@ -39,7 +37,9 @@
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <i class="ph ph-envelope-simple text-slate-400"></i>
                             </div>
-                            <InputText class="w-full pl-10 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors" placeholder="candidate@example.com" @bind-Value="loginModel.Email" />
+                            <InputText class="w-full pl-10 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors"
+                                       placeholder="name@organization.com"
+                                       @bind-Value="loginModel.Email" />
                         </div>
                     </div>
 
@@ -52,16 +52,18 @@
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <i class="ph ph-lock-key text-slate-400"></i>
                             </div>
-                            <InputText type="@(showPassword ? "text" : "password")" class="w-full pl-10 pr-10 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors" placeholder="••••••••" @bind-Value="loginModel.Password" />
+                            <InputText type="@(showPassword ? "text" : "password")"
+                                       class="w-full pl-10 pr-10 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors"
+                                       placeholder="••••••••"
+                                       @bind-Value="loginModel.Password" />
                             <button type="button" @onclick="TogglePasswordVisibility" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer">
                                 <i class="ph @(showPassword ? "ph-eye" : "ph-eye-slash") text-lg"></i>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Submit Button -->
-                    <button type="submit" class="w-full bg-brand hover:bg-brand-dark text-white font-medium py-2.5 rounded-lg text-sm transition-colors mt-2">
-                        Sign In
+                    <button type="submit" disabled="@isSubmitting" class="w-full bg-brand hover:bg-brand-dark disabled:opacity-50 text-white font-medium py-2.5 rounded-lg text-sm transition-colors mt-2">
+                        @(isSubmitting ? "Signing In..." : "Sign In")
                     </button>
                 </div>
             </EditForm>
@@ -70,27 +72,41 @@
 </div>
 
 @code {
-    private LoginRequestDto loginModel = new LoginRequestDto { TenantId = "DefaultTenant" }; // Defaulting TenantId for now
+    private LoginRequestDto loginModel = new();
     private string errorMessage = "";
     private bool showPassword = false;
+    private bool isSubmitting = false;
 
-    private void TogglePasswordVisibility()
-    {
-        showPassword = !showPassword;
-    }
+    private void TogglePasswordVisibility() => showPassword = !showPassword;
 
     private async Task HandleLogin()
     {
         errorMessage = "";
-        var result = await AuthService.LoginAsync(loginModel);
+        isSubmitting = true;
 
-        if (result == null)
+        try
         {
-            NavigationManager.NavigateTo("/");
+            var outcome = await AuthService.LoginWithOutcomeAsync(loginModel);
+
+            if (outcome.Succeeded)
+            {
+                if (string.Equals(outcome.Role, AppRoles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
+                {
+                    NavigationManager.NavigateTo("/superadmin/tenants");
+                }
+                else
+                {
+                    NavigationManager.NavigateTo("/");
+                }
+            }
+            else
+            {
+                errorMessage = outcome.ErrorMessage ?? "Invalid login credentials.";
+            }
         }
-        else
+        finally
         {
-            errorMessage = result;
+            isSubmitting = false;
         }
     }
 }

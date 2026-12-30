@@ -1,13 +1,17 @@
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System;
+using System.IO;
+using System.Threading.Tasks;
 
 namespace AptitudeTest.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "Admin")] // Only Admins have access to the question bank
+    [Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]
     public class QuestionController : ControllerBase
     {
         private readonly IQuestionService _questionService;
@@ -17,14 +21,20 @@ namespace AptitudeTest.API.Controllers
             _questionService = questionService;
         }
 
+        private bool CanIncludeArchived =>
+            User.IsInRole(AppRoles.SuperAdmin) || User.IsInRole(AppRoles.TenantAdmin);
+
         [HttpGet]
         public async Task<IActionResult> GetAllQuestions()
         {
             try
             {
-                bool isAdmin = User.IsInRole("Admin");
-                var questions = await _questionService.GetAllQuestionsAsync(isAdmin);
+                var questions = await _questionService.GetAllQuestionsAsync(CanIncludeArchived);
                 return Ok(questions);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -44,9 +54,8 @@ namespace AptitudeTest.API.Controllers
         {
             try
             {
-                bool isAdmin = User.IsInRole("Admin");
                 var result = await _questionService.GetQuestionsPagedAsync(
-                    isAdmin,
+                    CanIncludeArchived,
                     difficulty,
                     category,
                     subTopic,
@@ -55,6 +64,10 @@ namespace AptitudeTest.API.Controllers
                     page,
                     pageSize);
                 return Ok(result);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -73,14 +86,18 @@ namespace AptitudeTest.API.Controllers
 
                 return Ok(question);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { Error = ex.Message });
             }
         }
 
+        [Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]
         [HttpPost]
-        [Authorize(Roles = "Admin")] // Only Admins can create new questions
         public async Task<IActionResult> CreateQuestion([FromBody] QuestionCreateDto dto)
         {
             if (!ModelState.IsValid)
@@ -91,14 +108,18 @@ namespace AptitudeTest.API.Controllers
                 var newQuestion = await _questionService.CreateQuestionAsync(dto);
                 return CreatedAtAction(nameof(GetQuestionById), new { id = newQuestion.Id }, newQuestion);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { Error = ex.Message });
             }
         }
 
+        [Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]
         [HttpPut("{id:guid}")]
-        [Authorize(Roles = "Admin")] // Only Admins can edit questions
         public async Task<IActionResult> UpdateQuestion(Guid id, [FromBody] QuestionCreateDto dto)
         {
             if (!ModelState.IsValid)
@@ -112,14 +133,18 @@ namespace AptitudeTest.API.Controllers
 
                 return Ok(updated);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { Error = ex.Message });
             }
         }
 
+        [Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]
         [HttpDelete("{id:guid}")]
-        [Authorize(Roles = "Admin")] // Only Admins can delete questions
         public async Task<IActionResult> DeleteQuestion(Guid id)
         {
             try
@@ -130,14 +155,18 @@ namespace AptitudeTest.API.Controllers
 
                 return Ok(new { Message = message });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { Error = ex.Message });
             }
         }
 
+        [Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]
         [HttpPatch("{id:guid}/toggle-status")]
-        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> ToggleQuestionStatus(Guid id)
         {
             try
@@ -148,14 +177,18 @@ namespace AptitudeTest.API.Controllers
 
                 return Ok(updated);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { Error = ex.Message });
             }
         }
 
+        [Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]
         [HttpPost("bulk-upload")]
-        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> BulkUpload([FromForm] IFormFile file)
         {
             if (file == null || file.Length == 0)
@@ -171,12 +204,17 @@ namespace AptitudeTest.API.Controllers
                 var result = await _questionService.BulkUploadQuestionsAsync(stream, file.FileName);
                 return Ok(result);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
             catch (Exception ex)
             {
                 return StatusCode(500, new { Error = $"Failed to process upload: {ex.Message}" });
             }
         }
 
+        [Authorize(Policy = AppPolicies.RequireTenantAdminOrAbove)]
         [HttpGet("sample-csv")]
         public IActionResult GetSampleCsv()
         {

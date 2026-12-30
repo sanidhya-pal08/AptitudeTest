@@ -37,7 +37,8 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<DateTime>("Timestamp")
                         .HasColumnType("datetime2");
@@ -45,6 +46,8 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AdminProfileUserId");
+
+                    b.HasIndex("TenantId", "Timestamp");
 
                     b.ToTable("AdminActivityLogs");
                 });
@@ -56,9 +59,13 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.HasKey("UserId");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .IsUnique();
 
                     b.ToTable("AdminProfiles");
                 });
@@ -79,9 +86,15 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.HasKey("UserId");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "Points", "Accuracy");
 
                     b.ToTable("CandidateProfiles");
                 });
@@ -94,7 +107,8 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("Category")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<Guid?>("CorrectAnswerId")
                         .HasColumnType("uniqueidentifier");
@@ -109,10 +123,18 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsDeletedOverride")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("LockOptionOrder")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
+
+                    b.Property<Guid?>("ParentGlobalQuestionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("QuestionText")
                         .IsRequired()
@@ -123,13 +145,21 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("SubTopic")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ParentGlobalQuestionId")
+                        .IsUnique()
+                        .HasFilter("[ParentGlobalQuestionId] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "Status", "Difficulty", "Category", "SubTopic");
 
                     b.ToTable("Questions");
                 });
@@ -155,11 +185,14 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("QuestionId");
+
+                    b.HasIndex("TenantId", "QuestionId", "DisplayOrder");
 
                     b.ToTable("QuestionOptions");
                 });
@@ -175,7 +208,8 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("Category")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<int>("Count")
                         .HasColumnType("int");
@@ -185,13 +219,77 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CandidateProfileUserId");
 
+                    b.HasIndex("TenantId", "CandidateProfileUserId", "Category");
+
                     b.ToTable("QuestionStatsByCategory");
+                });
+
+            modelBuilder.Entity("AptitudeTest.Domain.Entities.Tenant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BrandingJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("LegacyAlias")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("MaxUsers")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("StorageQuotaMb")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(500);
+
+                    b.Property<long>("StorageUsedBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<bool>("UseSharedQuestionBank")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LegacyAlias");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("Tenants");
                 });
 
             modelBuilder.Entity("AptitudeTest.Domain.Entities.Test", b =>
@@ -307,7 +405,8 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<Guid?>("TestConfigurationId")
                         .HasColumnType("uniqueidentifier");
@@ -330,6 +429,8 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("TenantId", "UserId", "Status", "CompletedAt");
 
                     b.ToTable("Tests");
                 });
@@ -414,7 +515,8 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<int>("TimeLimitMinutes")
                         .ValueGeneratedOnAdd()
@@ -436,6 +538,8 @@ namespace AptitudeTest.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("[GeneratedTestId] IS NOT NULL");
 
+                    b.HasIndex("TenantId", "CandidateUserId", "GeneratedTestId");
+
                     b.ToTable("TestConfigurations");
                 });
 
@@ -454,7 +558,8 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<Guid>("TestId")
                         .HasColumnType("uniqueidentifier");
@@ -471,6 +576,8 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TestId");
+
+                    b.HasIndex("TenantId", "TestId", "TimestampUtc");
 
                     b.ToTable("TestIntegrityEvents");
                 });
@@ -491,11 +598,14 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.HasKey("TestId", "QuestionId");
 
                     b.HasIndex("QuestionId");
+
+                    b.HasIndex("TenantId", "TestId", "QuestionId");
 
                     b.ToTable("TestQuestions");
                 });
@@ -548,7 +658,8 @@ namespace AptitudeTest.Infrastructure.Migrations
 
                     b.Property<string>("TenantId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("bit");
@@ -560,12 +671,17 @@ namespace AptitudeTest.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedEmail")
-                        .HasDatabaseName("EmailIndex");
+                        .IsUnique()
+                        .HasDatabaseName("EmailIndex")
+                        .HasFilter("[NormalizedEmail] IS NOT NULL");
 
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("IX_AspNetUsers_TenantId");
 
                     b.ToTable("AspNetUsers", (string)null);
                 });

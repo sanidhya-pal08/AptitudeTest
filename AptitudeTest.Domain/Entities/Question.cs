@@ -6,6 +6,8 @@ namespace AptitudeTest.Domain.Entities
     {
         public string TenantId { get; set; } = string.Empty;
         public Guid Id { get; set; }
+        public Guid? ParentGlobalQuestionId { get; set; }
+        public bool IsDeletedOverride { get; set; } = false;
         public string Category { get; set; }
         public string SubTopic { get; set; }
         public Difficulty Difficulty { get; set; }

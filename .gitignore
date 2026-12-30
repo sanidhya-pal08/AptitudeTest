@@ -361,3 +361,13 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local IIS deployment scripts (kept locally for IIS, not tracked on GitHub)
+deploy-to-iis.bat
+deploy-to-iis.ps1
+keepalive-db.ps1
+setup-sql-perms.ps1
+test-auth.ps1
+test-db.ps1
+test_script.ps1
+verify-deployment.ps1

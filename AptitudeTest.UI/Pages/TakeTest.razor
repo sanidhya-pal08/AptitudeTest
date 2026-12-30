@@ -1,6 +1,7 @@
 @page "/test/{TestId:guid}"
 @layout AptitudeTest.UI.Layout.EmptyLayout
 @implements IAsyncDisposable
+@using AptitudeTest.Shared.Constants
 @using AptitudeTest.Shared.DTOs
 @using System.Threading
 @inject HttpClient Http
@@ -8,6 +9,7 @@
 @inject NavigationManager NavigationManager
 @inject UserProfileStateService ProfileState
 @inject AuthenticationStateProvider AuthStateProvider
+@attribute [Authorize(Roles = AppRoles.Candidate)]
 
 <PageTitle>Take Test - EduAptitude</PageTitle>
 

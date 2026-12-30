@@ -1,3 +1,4 @@
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +9,7 @@ namespace AptitudeTest.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = AppPolicies.RequireTenantAdmin)]
     public class AdminController : ControllerBase
     {
         private readonly IAdminService _adminService;
@@ -26,7 +27,11 @@ namespace AptitudeTest.API.Controllers
                 var candidates = await _adminService.GetCandidatesAsync();
                 return Ok(candidates);
             }
-            catch (Exception ex)
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
+            catch (Exception)
             {
                 return StatusCode(500, new { Error = "An error occurred fetching candidates." });
             }
@@ -40,7 +45,11 @@ namespace AptitudeTest.API.Controllers
                 var users = await _adminService.GetAllUsersAsync();
                 return Ok(users);
             }
-            catch (Exception ex)
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
+            catch (Exception)
             {
                 return StatusCode(500, new { Error = "An error occurred fetching users." });
             }
@@ -48,7 +57,7 @@ namespace AptitudeTest.API.Controllers
 
         [HttpGet("users/paged")]
         public async Task<IActionResult> GetUsersPaged(
-            [FromQuery] string role = "Admin",
+            [FromQuery] string role = AppRoles.TenantAdmin,
             [FromQuery] string? search = null,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10)
@@ -57,6 +66,10 @@ namespace AptitudeTest.API.Controllers
             {
                 var paged = await _adminService.GetUsersPagedAsync(role, search, page, pageSize);
                 return Ok(paged);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -71,6 +84,10 @@ namespace AptitudeTest.API.Controllers
             {
                 var activity = await _adminService.GetDashboardActivityAsync();
                 return Ok(activity);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -89,6 +106,10 @@ namespace AptitudeTest.API.Controllers
             {
                 var paged = await _adminService.GetCandidateTestHistoryPagedAsync(candidateUserId, filter, page, pageSize);
                 return Ok(paged);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
             }
             catch (Exception ex)
             {

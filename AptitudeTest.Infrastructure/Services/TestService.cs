@@ -1,5 +1,6 @@
 using AptitudeTest.Domain.Entities;
 using AptitudeTest.Infrastructure.Data;
+using AptitudeTest.Infrastructure.Helpers;
 using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Enums;
@@ -18,11 +19,13 @@ namespace AptitudeTest.Infrastructure.Services
     {
         private readonly AptitudeTestDbContext _context;
         private readonly ITenantService _tenantService;
+        private readonly IMediaUrlService _mediaUrlService;
 
-        public TestService(AptitudeTestDbContext context, ITenantService tenantService)
+        public TestService(AptitudeTestDbContext context, ITenantService tenantService, IMediaUrlService mediaUrlService)
         {
             _context = context;
             _tenantService = tenantService;
+            _mediaUrlService = mediaUrlService;
         }
 
         public async Task<string> CreateAndAssignTestAsync(CreateTestRequestDto request, Guid adminUserId)
@@ -78,9 +81,8 @@ namespace AptitudeTest.Infrastructure.Services
                 (easyCount, mediumCount, hardCount) = DifficultyAllocationHelper.AllocateCounts(
                     totalQuestions, easyPct, mediumPct, hardPct);
 
-                // Validate per-category question availability against selected topics
-                var availableByCategory = await _context.Questions
-                    .IgnoreQueryFilters()
+                // Validate per-category question availability against effective tenant pool (custom/overridden + un-overridden GLOBAL)
+                var availableByCategory = await _context.GetEffectiveQuestions()
                     .Where(q => q.Status && (request.Topics.Contains(q.SubTopic) || request.Topics.Contains(q.Category)))
                     .GroupBy(q => q.Category)
                     .Select(g => new { Category = g.Key, Count = g.Count() })
@@ -117,12 +119,11 @@ namespace AptitudeTest.Infrastructure.Services
                 hardCount = request.HardCount;
 
                 // Availability sanity check so admin cannot save an impossible configuration
-                var availableCount = await _context.Questions
-                    .IgnoreQueryFilters()
+                var availableCount = await _context.GetEffectiveQuestions()
                     .CountAsync(q => q.Status && (request.Topics.Contains(q.SubTopic) || request.Topics.Contains(q.Category)));
 
                 if (availableCount == 0)
-                    throw new InvalidOperationException("There are zero questions available in the database for the selected topics!");
+                    throw new InvalidOperationException("There are zero questions available in your bank for the selected topics!");
             }
 
             int timeLimit = request.TimeLimitMinutes;
@@ -131,8 +132,7 @@ namespace AptitudeTest.Infrastructure.Services
                 timeLimit = TestConfigurationConstants.DefaultTimeLimitMinutes;
             }
 
-            var tenantId = _tenantService.GetTenantId();
-            if (string.IsNullOrEmpty(tenantId)) throw new InvalidOperationException("TenantId cannot be null.");
+            var tenantId = _tenantService.GetRequiredTenantId();
 
             var topicsJson = JsonSerializer.Serialize(request.Topics);
             var maxWarnings = request.MaxWarnings < TestConfigurationConstants.MinMaxWarnings
@@ -144,9 +144,9 @@ namespace AptitudeTest.Infrastructure.Services
             foreach (var candidateId in request.CandidateUserIds)
             {
                 var candidate = await _context.CandidateProfiles
-                    .IgnoreQueryFilters()
                     .FirstOrDefaultAsync(c => c.UserId == candidateId);
-                if (candidate == null) throw new ArgumentException("Candidate not found.");
+                if (candidate == null)
+                    throw new UnauthorizedAccessException("One or more selected candidates do not belong to your organization.");
 
                 var config = new TestConfiguration
                 {
@@ -224,14 +224,12 @@ namespace AptitudeTest.Infrastructure.Services
                     catch { }
                 }
 
-                var allAvailableQuestions = await _context.Questions
-                    .IgnoreQueryFilters()
+                var allAvailableQuestions = await _context.GetEffectiveQuestions()
                     .Include(q => q.Options)
                     .Where(q => q.Status && (topics.Contains(q.SubTopic) || topics.Contains(q.Category)))
                     .ToListAsync();
 
                 var seenQuestionIds = await _context.TestQuestions
-                    .IgnoreQueryFilters()
                     .Where(tq => tq.Test.UserId == candidateUserId)
                     .Select(tq => tq.QuestionId)
                     .ToListAsync();
@@ -294,7 +292,6 @@ namespace AptitudeTest.Infrastructure.Services
                 var optionOrdersJson = BuildOptionOrdersJson(selectedQuestions, config.ShuffleOptions, rng);
 
                 var candidate = config.Owner ?? await _context.CandidateProfiles
-                    .IgnoreQueryFilters()
                     .FirstOrDefaultAsync(c => c.UserId == candidateUserId);
                 if (candidate == null) throw new ArgumentException("Candidate profile not found.");
 
@@ -675,6 +672,7 @@ namespace AptitudeTest.Infrastructure.Services
             foreach (var tq in orderedAssignedQuestions)
             {
                 var q = tq.Question;
+                if (q == null) continue;
                 var opts = q.Options.ToList();
 
                 if (activeOptionOrders != null && activeOptionOrders.TryGetValue(q.Id, out var customOptOrder) && customOptOrder.Any())
@@ -695,7 +693,7 @@ namespace AptitudeTest.Infrastructure.Services
                 {
                     Id = o.Id,
                     OptionText = o.OptionText,
-                    ImageUrl = o.ImageUrl,
+                    ImageUrl = string.IsNullOrWhiteSpace(o.ImageUrl) ? null : _mediaUrlService.SignUrl(o.ImageUrl),
                     DisplayOrder = optDisplayOrder++
                 }).ToList();
 
@@ -703,12 +701,14 @@ namespace AptitudeTest.Infrastructure.Services
                 {
                     QuestionId = tq.QuestionId,
                     QuestionText = q.QuestionText,
-                    ImageUrls = q.ImageUrls,
+                    ImageUrls = _mediaUrlService.SignUrls(q.ImageUrls),
                     Difficulty = q.Difficulty.ToString(),
                     DisplayOrder = candidateDisplayOrder++,
                     Options = optDtos
                 });
             }
+
+            var testTopicLookup = await TopicDisplayHelper.LoadTopicLookupAsync(_context, new[] { test.Id });
 
             return new TestResponseDto
             {
@@ -716,6 +716,7 @@ namespace AptitudeTest.Infrastructure.Services
                 UserId = test.UserId,
                 NumberOfQuestions = test.NumberOfQuestions,
                 Status = test.Status.ToString(),
+                Topics = TopicDisplayHelper.ResolveTopicsJson(testTopicLookup, test.Id, test.QuestionsPerTopic, test.TopicsIncluded),
                 NegativeMarkingEnabled = test.NegativeMarkingEnabled,
                 TimeLimitMinutes = test.TimeLimitMinutes,
                 StartedAt = test.StartedAt,
@@ -754,6 +755,14 @@ namespace AptitudeTest.Infrastructure.Services
                 activeTests.Add(t);
             }
 
+            // Also include unstarted TestConfigurations (lazy tests not yet generated)
+            var pendingConfigs = await _context.TestConfigurations
+                .Where(tc => tc.CandidateUserId == candidateUserId && tc.GeneratedTestId == null)
+                .OrderByDescending(tc => tc.CreatedAt)
+                .ToListAsync();
+
+            var topicLookup = await TopicDisplayHelper.LoadTopicLookupAsync(_context, activeTests.Select(t => t.Id));
+
             var results = activeTests.Select(t => new TestResponseDto
             {
                 Id = t.Id,
@@ -766,14 +775,8 @@ namespace AptitudeTest.Infrastructure.Services
                 StartedAt = t.StartedAt,
                 DeadlineUtc = t.DeadlineUtc,
                 EnableIntegrityChecks = t.EnableIntegrityChecks,
-                Topics = t.TopicsIncluded
+                Topics = TopicDisplayHelper.ResolveTopicsJson(topicLookup, t.Id, t.QuestionsPerTopic, t.TopicsIncluded)
             }).ToList();
-
-            // Also include unstarted TestConfigurations (lazy tests not yet generated)
-            var pendingConfigs = await _context.TestConfigurations
-                .Where(tc => tc.CandidateUserId == candidateUserId && tc.GeneratedTestId == null)
-                .OrderByDescending(tc => tc.CreatedAt)
-                .ToListAsync();
 
             results.AddRange(pendingConfigs.Select(tc => new TestResponseDto
             {
@@ -785,7 +788,7 @@ namespace AptitudeTest.Infrastructure.Services
                 NegativeMarkingEnabled = tc.NegativeMarkingEnabled,
                 TimeLimitMinutes = tc.TimeLimitMinutes,
                 EnableIntegrityChecks = tc.EnableIntegrityChecks,
-                Topics = tc.TopicsJson
+                Topics = TopicDisplayHelper.ResolveTopicsJson(topicLookup, null, tc.CategoryCountsJson, tc.TopicsJson)
             }));
 
             return results;
@@ -896,6 +899,7 @@ namespace AptitudeTest.Infrastructure.Services
                         {
                             foreach (var tq in test.AssignedQuestions)
                             {
+                                if (tq.Question == null) continue;
                                 if (savedAnswers.TryGetValue(tq.QuestionId, out var selOpt))
                                 {
                                     if (selOpt == tq.Question.CorrectAnswerId) correct++;
@@ -954,6 +958,7 @@ namespace AptitudeTest.Infrastructure.Services
 
             foreach (var tq in test.AssignedQuestions)
             {
+                if (tq.Question == null) continue;
                 if (finalAnswers.TryGetValue(tq.QuestionId, out var selectedOptionId))
                 {
                     if (selectedOptionId == tq.Question.CorrectAnswerId) correctAnswers++;
@@ -1037,6 +1042,7 @@ namespace AptitudeTest.Infrastructure.Services
 
             foreach (var tq in test.AssignedQuestions)
             {
+                if (tq.Question == null) continue;
                 if (savedAnswers.TryGetValue(tq.QuestionId, out var selectedOptionId))
                 {
                     if (selectedOptionId == tq.Question.CorrectAnswerId) correctAnswers++;
@@ -1074,11 +1080,7 @@ namespace AptitudeTest.Infrastructure.Services
                 .Include(t => t.IntegrityEvents)
                 .AsQueryable();
 
-            if (isAdmin)
-            {
-                query = query.IgnoreQueryFilters();
-            }
-
+            // TenantAdmin reviews only within active tenant scope; Candidates review only their own attempts
             var test = isAdmin
                 ? await query.FirstOrDefaultAsync(t => t.Id == testId)
                 : await query.FirstOrDefaultAsync(t => t.Id == testId && t.UserId == candidateUserId);
@@ -1163,6 +1165,7 @@ namespace AptitudeTest.Infrastructure.Services
             foreach (var tq in assignedQuestions)
             {
                 var q = tq.Question;
+                if (q == null) continue;
                 bool isFlagged = flaggedIds.Contains(q.Id);
                 if (isFlagged) flaggedCount++;
 
@@ -1210,7 +1213,7 @@ namespace AptitudeTest.Infrastructure.Services
                 {
                     Id = o.Id,
                     OptionText = o.OptionText,
-                    ImageUrl = o.ImageUrl,
+                    ImageUrl = string.IsNullOrWhiteSpace(o.ImageUrl) ? null : _mediaUrlService.SignUrl(o.ImageUrl),
                     DisplayOrder = optDisplayOrder++,
                     IsCorrect = o.Id == q.CorrectAnswerId,
                     IsSelected = selectedOptId.HasValue && selectedOptId.Value == o.Id
@@ -1221,7 +1224,7 @@ namespace AptitudeTest.Infrastructure.Services
                     QuestionId = q.Id,
                     DisplayOrder = displayIndex,
                     QuestionText = q.QuestionText,
-                    ImageUrls = q.ImageUrls ?? new(),
+                    ImageUrls = _mediaUrlService.SignUrls(q.ImageUrls),
                     Category = q.Category,
                     SubTopic = q.SubTopic,
                     Difficulty = q.Difficulty.ToString(),
@@ -1265,10 +1268,12 @@ namespace AptitudeTest.Infrastructure.Services
                 ? (int)Math.Floor(test.OverallScore!.Value)
                 : correctCount;
 
+            var reviewTopicLookup = await TopicDisplayHelper.LoadTopicLookupAsync(_context, new[] { test.Id });
+
             return new TestReviewDto
             {
                 TestId = test.Id,
-                Topics = test.TopicsIncluded,
+                Topics = TopicDisplayHelper.ResolveTopicsJson(reviewTopicLookup, test.Id, test.QuestionsPerTopic, test.TopicsIncluded),
                 TotalQuestions = test.NumberOfQuestions,
                 CorrectAnswers = displayCorrectCount,
                 IncorrectAnswers = incorrectCount,
@@ -1413,6 +1418,7 @@ namespace AptitudeTest.Infrastructure.Services
 
             foreach (var tq in test.AssignedQuestions)
             {
+                if (tq.Question == null) continue;
                 if (savedAnswers.TryGetValue(tq.QuestionId, out var selectedOptionId))
                 {
                     if (selectedOptionId == tq.Question.CorrectAnswerId) correctAnswers++;

@@ -1,7 +1,9 @@
 @page "/"
 @layout EmptyLayout
+@using AptitudeTest.Shared.Constants
 @using AptitudeTest.UI.Services
 @inject AuthenticationStateProvider AuthStateProvider
+@inject UserProfileStateService ProfileState
 @inject NavigationManager NavigationManager
 
 <PageTitle>EduAptitude - Welcome</PageTitle>
@@ -37,13 +39,15 @@
                 <!-- Welcome Banner -->
                 <div class="bg-gradient-to-r from-brand to-brand-dark rounded-2xl sm:rounded-3xl p-6 sm:p-8 text-white shadow-lg shadow-brand/20 mb-6 sm:mb-8 relative overflow-hidden">
                     <div class="relative z-10 max-w-xl">
-                        <span class="px-3 py-1 bg-white/20 rounded-full text-[11px] sm:text-xs font-semibold uppercase tracking-wider backdrop-blur-sm">Aptitude Practice Platform</span>
+                        <span class="px-3 py-1 bg-white/20 rounded-full text-[11px] sm:text-xs font-semibold uppercase tracking-wider backdrop-blur-sm">
+                            @(string.IsNullOrWhiteSpace(ProfileState.TenantName) ? "Aptitude Practice Platform" : ProfileState.TenantName)
+                        </span>
                         <h1 class="text-2xl sm:text-3xl font-extrabold mt-3 mb-2">Welcome Back!</h1>
                         <p class="text-indigo-100 text-xs sm:text-sm leading-relaxed mb-6">
                             Ready to strengthen your quantitative, logical, and verbal skills? Track your analytics on the Dashboard or start an assigned assessment.
                         </p>
                         <div class="flex flex-wrap items-center gap-3">
-                            <AuthorizeView Roles="Candidate">
+                            <AuthorizeView Roles="@AppRoles.Candidate">
                                 <Authorized Context="authCandidate">
                                     <button @onclick='() => NavigationManager.NavigateTo("/tests")' class="bg-white text-brand hover:bg-slate-50 font-bold px-4 sm:px-5 py-2.5 rounded-xl text-sm transition-colors shadow-sm flex items-center space-x-2">
                                         <i class="ph ph-pencil-simple font-bold"></i>
@@ -54,11 +58,25 @@
                                     </button>
                                 </Authorized>
                             </AuthorizeView>
-                            <AuthorizeView Roles="Admin">
+                            <AuthorizeView Roles="@AppRoles.SuperAdmin">
+                                <Authorized Context="authSuperAdmin">
+                                    <button @onclick='() => NavigationManager.NavigateTo("/superadmin/tenants")' class="bg-white text-brand hover:bg-slate-50 font-bold px-4 sm:px-5 py-2.5 rounded-xl text-sm transition-colors shadow-sm flex items-center space-x-2">
+                                        <i class="ph ph-buildings font-bold"></i>
+                                        <span>Manage Organizations</span>
+                                    </button>
+                                    <button @onclick='() => NavigationManager.NavigateTo("/question-bank")' class="bg-white/10 hover:bg-white/20 text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-sm transition-colors backdrop-blur-sm">
+                                        Global Questions
+                                    </button>
+                                </Authorized>
+                            </AuthorizeView>
+                            <AuthorizeView Roles="@AppRoles.TenantAdmin">
                                 <Authorized Context="authAdmin">
                                     <button @onclick='() => NavigationManager.NavigateTo("/admin/create-test")' class="bg-white text-brand hover:bg-slate-50 font-bold px-4 sm:px-5 py-2.5 rounded-xl text-sm transition-colors shadow-sm flex items-center space-x-2">
                                         <i class="ph ph-plus-circle font-bold"></i>
                                         <span>Assign Tests</span>
+                                    </button>
+                                    <button @onclick='() => NavigationManager.NavigateTo("/dashboard")' class="bg-white/10 hover:bg-white/20 text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-sm transition-colors backdrop-blur-sm">
+                                        Candidate Dashboard
                                     </button>
                                 </Authorized>
                             </AuthorizeView>

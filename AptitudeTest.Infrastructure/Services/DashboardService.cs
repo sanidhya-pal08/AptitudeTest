@@ -1,4 +1,5 @@
 using AptitudeTest.Infrastructure.Data;
+using AptitudeTest.Infrastructure.Helpers;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -17,24 +18,6 @@ namespace AptitudeTest.Infrastructure.Services
         public DashboardService(AptitudeTestDbContext context)
         {
             _context = context;
-        }
-
-        private static string ParseTopicsDisplay(string? topicsJson)
-        {
-            if (string.IsNullOrWhiteSpace(topicsJson)) return "General Aptitude";
-            try
-            {
-                var topics = JsonSerializer.Deserialize<List<string>>(topicsJson);
-                if (topics != null && topics.Any())
-                {
-                    return string.Join(", ", topics);
-                }
-            }
-            catch
-            {
-                return topicsJson.Trim('[', ']', '"');
-            }
-            return topicsJson.Trim('[', ']', '"');
         }
 
         private static string ParseDominantDifficulty(string? difficultyDistribution)
@@ -56,11 +39,11 @@ namespace AptitudeTest.Infrastructure.Services
             return "Medium";
         }
 
-        private static RecentTestDto MapToRecentTestDto(AptitudeTest.Domain.Entities.Test t) => new()
+        private static RecentTestDto MapToRecentTestDto(AptitudeTest.Domain.Entities.Test t, TopicLookupData topicLookup) => new()
         {
             TestId = t.Id,
             Date = t.CompletedAt ?? t.StartedAt ?? (t.CreatedAt != default ? t.CreatedAt : DateTime.UtcNow),
-            Topics = ParseTopicsDisplay(t.TopicsIncluded),
+            Topics = TopicDisplayHelper.ResolveTopicsDisplay(topicLookup, t.Id, t.QuestionsPerTopic, t.TopicsIncluded),
             DominantDifficulty = ParseDominantDifficulty(t.DifficultyDistribution),
             Score = t.OverallScore ?? 0m,
             TotalQuestions = t.NumberOfQuestions,
@@ -118,7 +101,9 @@ namespace AptitudeTest.Infrastructure.Services
             {
                 var diffGroups = await _context.TestQuestions
                     .AsNoTracking()
-                    .Where(tq => tq.Test.UserId == candidateUserId && tq.Test.Status == AptitudeTest.Shared.Enums.TestStatus.Completed)
+                    .Where(tq => tq.Test.UserId == candidateUserId &&
+                                 tq.Test.Status == AptitudeTest.Shared.Enums.TestStatus.Completed &&
+                                 tq.Question != null)
                     .GroupBy(tq => tq.Question.Difficulty)
                     .Select(g => new { Difficulty = g.Key, Count = g.Count() })
                     .ToListAsync();
@@ -151,7 +136,11 @@ namespace AptitudeTest.Infrastructure.Services
             }
 
             // 6. Recent 6 tests for mini chart bars only (full history is lazy-loaded via paged endpoint)
-            var chartTests = latestSix.Select(MapToRecentTestDto).ToList();
+            var topicTestIds = latestSix.Select(t => t.Id).ToList();
+            if (activeTest != null) topicTestIds.Add(activeTest.Id);
+            var topicLookup = await TopicDisplayHelper.LoadTopicLookupAsync(_context, topicTestIds);
+
+            var chartTests = latestSix.Select(t => MapToRecentTestDto(t, topicLookup)).ToList();
 
             RecentTestDto? pendingDetails = null;
             if (activeTest != null)
@@ -159,7 +148,7 @@ namespace AptitudeTest.Infrastructure.Services
                 pendingDetails = new RecentTestDto
                 {
                     TestId = activeTest.Id,
-                    Topics = ParseTopicsDisplay(activeTest.TopicsIncluded),
+                    Topics = TopicDisplayHelper.ResolveTopicsDisplay(topicLookup, activeTest.Id, activeTest.QuestionsPerTopic, activeTest.TopicsIncluded),
                     TotalQuestions = activeTest.NumberOfQuestions,
                     TimeLimitMinutes = activeTest.TimeLimitMinutes
                 };
@@ -169,7 +158,7 @@ namespace AptitudeTest.Infrastructure.Services
                 pendingDetails = new RecentTestDto
                 {
                     TestId = pendingConfig.Id,
-                    Topics = ParseTopicsDisplay(pendingConfig.TopicsJson),
+                    Topics = TopicDisplayHelper.ResolveTopicsDisplay(topicLookup, null, pendingConfig.CategoryCountsJson, pendingConfig.TopicsJson),
                     TotalQuestions = pendingConfig.TotalQuestions,
                     TimeLimitMinutes = pendingConfig.TimeLimitMinutes
                 };
@@ -239,9 +228,11 @@ namespace AptitudeTest.Infrastructure.Services
                 .Take(safePageSize)
                 .ToListAsync();
 
+            var pagedTopicLookup = await TopicDisplayHelper.LoadTopicLookupAsync(_context, pagedEntities.Select(t => t.Id));
+
             return new PagedRecentTestsDto
             {
-                Items = pagedEntities.Select(MapToRecentTestDto).ToList(),
+                Items = pagedEntities.Select(t => MapToRecentTestDto(t, pagedTopicLookup)).ToList(),
                 FilteredCount = filteredCount,
                 TotalCompletedCount = totalCompletedCount
             };

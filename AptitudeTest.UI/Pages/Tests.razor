@@ -1,7 +1,9 @@
 @page "/tests"
+@using AptitudeTest.Shared.Constants
 @using AptitudeTest.Shared.DTOs
 @inject HttpClient Http
 @inject NavigationManager NavigationManager
+@attribute [Authorize(Roles = AppRoles.Candidate)]
 
 <PageTitle>Available Tests</PageTitle>
 
@@ -62,8 +64,20 @@
                     
                     <h3 class="text-xl font-bold text-slate-800 mb-2">
                         @{
-                            var topicsStr = string.Join(", ", System.Text.Json.JsonSerializer.Deserialize<List<string>>(test.Topics) ?? new List<string>());
-                            if (string.IsNullOrEmpty(topicsStr)) topicsStr = "General Assessment";
+                            var topicsStr = "General Assessment";
+                            if (!string.IsNullOrWhiteSpace(test.Topics))
+                            {
+                                if (test.Topics.TrimStart().StartsWith("["))
+                                {
+                                    var parsedTopics = System.Text.Json.JsonSerializer.Deserialize<List<string>>(test.Topics);
+                                    if (parsedTopics != null && parsedTopics.Any())
+                                        topicsStr = string.Join(", ", parsedTopics);
+                                }
+                                else
+                                {
+                                    topicsStr = test.Topics;
+                                }
+                            }
                         }
                         @topicsStr
                     </h3>

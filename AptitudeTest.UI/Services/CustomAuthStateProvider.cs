@@ -10,7 +10,9 @@ namespace AptitudeTest.UI.Services
         private readonly TabSessionStorageService _sessionStorage;
         private readonly HttpClient _httpClient;
 
-        public CustomAuthStateProvider(TabSessionStorageService sessionStorage, HttpClient httpClient)
+        public CustomAuthStateProvider(
+            TabSessionStorageService sessionStorage,
+            HttpClient httpClient)
         {
             _sessionStorage = sessionStorage;
             _httpClient = httpClient;

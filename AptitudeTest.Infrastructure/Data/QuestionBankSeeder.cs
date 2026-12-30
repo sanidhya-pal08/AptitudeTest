@@ -4,33 +4,38 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using AptitudeTest.Domain.Entities;
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.Enums;
 
 namespace AptitudeTest.Infrastructure.Data
 {
     public static class QuestionBankSeeder
     {
-        public static async Task SeedRealisticQuestionsAsync(AptitudeTestDbContext context, string tenantId = "DefaultTenant")
+        public static async Task SeedRealisticQuestionsAsync(AptitudeTestDbContext context, string tenantId = AppRoles.GlobalTenantId)
         {
-            if (await context.Questions.CountAsync() >= 75)
+            int existingCount = await context.Questions
+                .IgnoreQueryFilters()
+                .CountAsync(q => q.TenantId == tenantId);
+
+            if (existingCount >= 75)
             {
                 return;
             }
 
-            // Clear previous placeholder/corrupted questions and test assignments if < 75
-            if (await context.Questions.AnyAsync())
-            {
-                context.TestQuestions.RemoveRange(context.TestQuestions);
-                context.Tests.RemoveRange(context.Tests);
-                context.QuestionOptions.RemoveRange(context.QuestionOptions);
-                context.Questions.RemoveRange(context.Questions);
-                await context.SaveChangesAsync();
-            }
+            var existingTexts = new HashSet<string>(
+                await context.Questions
+                    .IgnoreQueryFilters()
+                    .Where(q => q.TenantId == tenantId)
+                    .Select(q => q.QuestionText.Trim())
+                    .ToListAsync(),
+                StringComparer.OrdinalIgnoreCase);
 
             var questionDefinitions = GetQuestions();
 
             foreach (var def in questionDefinitions)
             {
+                if (existingTexts.Contains(def.Text.Trim()))
+                    continue;
                 var qId = Guid.NewGuid();
                 var optIds = new List<Guid> { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
 

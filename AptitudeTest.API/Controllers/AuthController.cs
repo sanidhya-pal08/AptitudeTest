@@ -1,8 +1,11 @@
-using AptitudeTest.Shared.Interfaces;
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.DTOs;
-using Microsoft.AspNetCore.Mvc;
+using AptitudeTest.Shared.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System;
 using System.Security.Claims;
+using System.Threading.Tasks;
 
 namespace AptitudeTest.API.Controllers
 {
@@ -17,7 +20,7 @@ namespace AptitudeTest.API.Controllers
             _authService = authService;
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Policy = AppPolicies.RequireTenantAdmin)]
         [HttpPost("Register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequestDto request)
         {
@@ -26,8 +29,14 @@ namespace AptitudeTest.API.Controllers
 
             try
             {
-                var result = await _authService.RegisterAsync(request);
+                bool callerIsSuperAdmin = User.IsInRole(AppRoles.SuperAdmin);
+                var callerTenantId = User.FindFirst("tenant_id")?.Value;
+                var result = await _authService.RegisterAsync(request, callerIsSuperAdmin, callerTenantId);
                 return Ok(new { Message = result });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -35,6 +44,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
+        [AllowAnonymous]
         [HttpPost("Login")]
         public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
         {
@@ -89,7 +99,3 @@ namespace AptitudeTest.API.Controllers
         }
     }
 }
-
-
-
-

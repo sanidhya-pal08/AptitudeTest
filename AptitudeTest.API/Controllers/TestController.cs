@@ -1,3 +1,4 @@
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -19,7 +20,7 @@ namespace AptitudeTest.API.Controllers
             _testService = testService;
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Policy = AppPolicies.RequireTenantAdmin)]
         [HttpPost("Assign")]
         public async Task<IActionResult> AssignTest([FromBody] CreateTestRequestDto request)
         {
@@ -32,13 +33,17 @@ namespace AptitudeTest.API.Controllers
                 var result = await _testService.CreateAndAssignTestAsync(request, adminId);
                 return Ok(new { Message = result });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { Error = ex.Message });
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpGet("assigned")]
         public async Task<IActionResult> GetAssignedTests()
         {
@@ -56,7 +61,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpPost("start-from-config/{configId:guid}")]
         public async Task<IActionResult> StartTestFromConfig(Guid configId)
         {
@@ -78,7 +83,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetTest(Guid id)
         {
@@ -96,7 +101,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
         
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpPost("{id:guid}/answer")]
         public async Task<IActionResult> SaveAnswer(Guid id, [FromBody] SaveAnswerRequestDto request)
         {
@@ -114,7 +119,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpPost("{id:guid}/flag")]
         public async Task<IActionResult> ToggleFlag(Guid id, [FromBody] ToggleFlagRequestDto request)
         {
@@ -132,7 +137,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpPost("{id:guid}/reorder")]
         public async Task<IActionResult> ReorderQuestions(Guid id, [FromBody] ReorderQuestionsRequestDto request)
         {
@@ -150,7 +155,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpPost("{id:guid}/Submit")]
         public async Task<IActionResult> SubmitTest(Guid id, [FromBody] SubmitTestRequestDto request)
         {
@@ -168,7 +173,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = AppRoles.Candidate)]
         [HttpPost("{id:guid}/integrity-event")]
         public async Task<IActionResult> ReportIntegrityEvent(Guid id, [FromBody] ReportIntegrityEventDto request)
         {
@@ -190,7 +195,7 @@ namespace AptitudeTest.API.Controllers
             }
         }
 
-        [Authorize]
+        [Authorize(Roles = $"{AppRoles.Candidate},{AppRoles.TenantAdmin}")]
         [HttpGet("{id:guid}/review")]
         public async Task<IActionResult> GetTestReview(Guid id)
         {
@@ -199,9 +204,13 @@ namespace AptitudeTest.API.Controllers
                 var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
                 if (string.IsNullOrEmpty(userIdClaim)) return Unauthorized();
 
-                bool isAdmin = User.IsInRole("Admin");
+                bool isAdmin = User.IsInRole(AppRoles.TenantAdmin);
                 var review = await _testService.GetTestReviewAsync(id, Guid.Parse(userIdClaim), isAdmin);
                 return Ok(review);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { Error = ex.Message });
             }
             catch (ArgumentException ex)
             {

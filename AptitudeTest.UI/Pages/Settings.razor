@@ -217,7 +217,7 @@
 
     private string userEmail = "Loading...";
     private string userRole = "Candidate";
-    private string userTenant = "DefaultTenant";
+    private string userTenant = "default";
     private string userInitials = "U";
     private bool isAdmin = false;
 
@@ -258,8 +258,10 @@
 
                 userEmail = ProfileState.UserEmail;
                 isAdmin = ProfileState.IsAdmin;
-                userRole = isAdmin ? "Administrator" : "Candidate";
-                userTenant = user.FindFirst("tenant_id")?.Value ?? "DefaultTenant";
+                userRole = ProfileState.RoleText;
+                userTenant = string.IsNullOrWhiteSpace(ProfileState.TenantName)
+                    ? (user.FindFirst("tenant_id")?.Value ?? "default")
+                    : $"{ProfileState.TenantName} ({ProfileState.TenantId})";
                 userInitials = ProfileState.Initials;
                 customAvatar = ProfileState.CustomAvatar ?? "";
                 selectedPresetGradient = ProfileState.SelectedPresetGradient;

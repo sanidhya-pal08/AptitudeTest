@@ -1,4 +1,5 @@
 using AptitudeTest.Domain.Entities;
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.Interfaces;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Enums;
@@ -19,26 +20,80 @@ namespace AptitudeTest.Infrastructure.Services
     {
         private readonly AptitudeTestDbContext _context;
         private readonly IMapper _mapper;
+        private readonly ITenantService _tenantService;
+        private readonly IMediaUrlService _mediaUrlService;
 
-        public QuestionService(AptitudeTestDbContext context, IMapper mapper)
+        public QuestionService(
+            AptitudeTestDbContext context,
+            IMapper mapper,
+            ITenantService tenantService,
+            IMediaUrlService mediaUrlService)
         {
             _context = context;
             _mapper = mapper;
+            _tenantService = tenantService;
+            _mediaUrlService = mediaUrlService;
+        }
+
+        private string ResolveMutationTargetTenantId()
+        {
+            if (_tenantService.Mode == TenantResolutionMode.PlatformBypass)
+            {
+                return AppRoles.GlobalTenantId;
+            }
+
+            if (_tenantService.Mode == TenantResolutionMode.Scoped)
+            {
+                return _tenantService.GetRequiredTenantId();
+            }
+
+            throw new UnauthorizedAccessException(
+                "An active tenant or platform administrator session is required to modify questions.");
+        }
+
+        private IQueryable<Question> GetVisibleBaseQuery(bool includeSoftDeleted)
+        {
+            var query = _context.GetEffectiveQuestions().AsNoTracking();
+            if (!includeSoftDeleted)
+            {
+                return query.Where(q => q.Status);
+            }
+
+            if (_tenantService.Mode == TenantResolutionMode.Scoped)
+            {
+                var tenantId = _tenantService.GetRequiredTenantId();
+                return query.Where(q => q.Status || q.TenantId == tenantId);
+            }
+
+            return query;
+        }
+
+        private QuestionResponseDto MapQuestionDto(Question question)
+        {
+            var dto = _mapper.Map<QuestionResponseDto>(question);
+            dto.TenantId = question.TenantId;
+            dto.IsGlobal = string.Equals(question.TenantId, AppRoles.GlobalTenantId, StringComparison.OrdinalIgnoreCase);
+            dto.IsModifiedFromGlobal = question.ParentGlobalQuestionId.HasValue;
+            dto.IsEditableByCurrentTenant = _tenantService.Mode == TenantResolutionMode.PlatformBypass ||
+                                            _tenantService.Mode == TenantResolutionMode.Scoped;
+            dto.ImageUrls = _mediaUrlService.SignUrls(dto.ImageUrls);
+            foreach (var opt in dto.Options)
+            {
+                if (!string.IsNullOrWhiteSpace(opt.ImageUrl))
+                {
+                    opt.ImageUrl = _mediaUrlService.SignUrl(opt.ImageUrl);
+                }
+            }
+            return dto;
         }
 
         public async Task<IEnumerable<QuestionResponseDto>> GetAllQuestionsAsync(bool includeSoftDeleted = false)
         {
-            var query = _context.Questions.AsQueryable();
-            if (!includeSoftDeleted)
-            {
-                query = query.Where(q => q.Status);
-            }
-
-            var questions = await query
+            var questions = await GetVisibleBaseQuery(includeSoftDeleted)
                 .Include(q => q.Options.OrderBy(o => o.DisplayOrder))
                 .ToListAsync();
 
-            return _mapper.Map<IEnumerable<QuestionResponseDto>>(questions);
+            return questions.Select(MapQuestionDto).ToList();
         }
 
         public async Task<PagedQuestionsResponseDto> GetQuestionsPagedAsync(
@@ -52,11 +107,7 @@ namespace AptitudeTest.Infrastructure.Services
             int pageSize)
         {
             var safePageSize = Math.Clamp(pageSize, 1, 100);
-            var baseQuery = _context.Questions.AsNoTracking().AsQueryable();
-            if (!includeSoftDeleted)
-            {
-                baseQuery = baseQuery.Where(q => q.Status);
-            }
+            var baseQuery = GetVisibleBaseQuery(includeSoftDeleted);
 
             var difficultyCounts = await baseQuery
                 .GroupBy(q => q.Difficulty)
@@ -130,7 +181,7 @@ namespace AptitudeTest.Infrastructure.Services
 
             return new PagedQuestionsResponseDto
             {
-                Items = _mapper.Map<List<QuestionResponseDto>>(pagedEntities),
+                Items = pagedEntities.Select(MapQuestionDto).ToList(),
                 TotalCount = totalCount,
                 EasyCount = easyCount,
                 MediumCount = mediumCount,
@@ -142,11 +193,12 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<QuestionResponseDto?> GetQuestionByIdAsync(Guid questionId)
         {
-            var question = await _context.Questions
+            var question = await _context.GetEffectiveQuestions()
+                .AsNoTracking()
                 .Include(q => q.Options.OrderBy(o => o.DisplayOrder))
                 .FirstOrDefaultAsync(q => q.Id == questionId);
 
-            return question == null ? null : _mapper.Map<QuestionResponseDto>(question);
+            return question == null ? null : MapQuestionDto(question);
         }
 
         private static List<QuestionOptionInputDto> ResolveOptionInputs(QuestionCreateDto dto)
@@ -169,13 +221,14 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<QuestionResponseDto> CreateQuestionAsync(QuestionCreateDto dto)
         {
+            var targetTenantId = ResolveMutationTargetTenantId();
             var question = _mapper.Map<Question>(dto);
             question.Id = Guid.NewGuid();
+            question.TenantId = targetTenantId;
+            question.ParentGlobalQuestionId = null;
+            question.IsDeletedOverride = false;
             question.Status = true;
-            question.ImageUrls = (dto.ImageUrls ?? new List<string>())
-                .Where(u => !string.IsNullOrWhiteSpace(u))
-                .Select(u => u.Trim())
-                .ToList();
+            question.ImageUrls = _mediaUrlService.NormalizeAndValidateForWrite(dto.ImageUrls, targetTenantId);
 
             var optionInputs = ResolveOptionInputs(dto);
 
@@ -185,9 +238,10 @@ namespace AptitudeTest.Infrastructure.Services
                 var option = new QuestionOption
                 {
                     Id = Guid.NewGuid(),
+                    TenantId = targetTenantId,
                     QuestionId = question.Id,
                     OptionText = optionInputs[i].OptionText,
-                    ImageUrl = optionInputs[i].ImageUrl,
+                    ImageUrl = _mediaUrlService.NormalizeAndValidateForWrite(optionInputs[i].ImageUrl, targetTenantId),
                     DisplayOrder = i + 1
                 };
                 question.Options.Add(option);
@@ -202,25 +256,103 @@ namespace AptitudeTest.Infrastructure.Services
             _context.Questions.Add(question);
             await _context.SaveChangesAsync();
 
-            return _mapper.Map<QuestionResponseDto>(question);
+            return MapQuestionDto(question);
+        }
+
+        private async Task<Question?> ResolveWritableQuestionOrCloneAsync(Guid questionId)
+        {
+            var targetTenantId = ResolveMutationTargetTenantId();
+
+            if (_tenantService.Mode == TenantResolutionMode.PlatformBypass)
+            {
+                return await _context.Questions
+                    .Include(q => q.Options)
+                    .FirstOrDefaultAsync(q =>
+                        q.Id == questionId &&
+                        q.TenantId == AppRoles.GlobalTenantId &&
+                        !q.IsDeletedOverride);
+            }
+
+            // In Scoped mode: return tenant-owned question (or existing override of a global question) in place
+            var ownQuestion = await _context.Questions
+                .Include(q => q.Options)
+                .FirstOrDefaultAsync(q =>
+                    q.TenantId == targetTenantId &&
+                    (q.Id == questionId || q.ParentGlobalQuestionId == questionId));
+
+            if (ownQuestion != null)
+            {
+                ownQuestion.IsDeletedOverride = false;
+                return ownQuestion;
+            }
+
+            // First time this tenant modifies/archives a GLOBAL question -> clone it into a tenant-scoped override
+            var globalQuestion = await _context.Questions
+                .AsNoTracking()
+                .Include(q => q.Options.OrderBy(o => o.DisplayOrder))
+                .FirstOrDefaultAsync(q =>
+                    q.Id == questionId &&
+                    q.TenantId == AppRoles.GlobalTenantId &&
+                    !q.IsDeletedOverride);
+
+            if (globalQuestion == null)
+                return null;
+
+            var clonedQuestionId = Guid.NewGuid();
+            var clonedOptions = new List<QuestionOption>();
+            Guid? clonedCorrectAnswerId = null;
+
+            foreach (var sourceOpt in globalQuestion.Options.OrderBy(o => o.DisplayOrder))
+            {
+                var clonedOptId = Guid.NewGuid();
+                clonedOptions.Add(new QuestionOption
+                {
+                    Id = clonedOptId,
+                    TenantId = targetTenantId,
+                    QuestionId = clonedQuestionId,
+                    OptionText = sourceOpt.OptionText,
+                    ImageUrl = _mediaUrlService.NormalizeAndValidateForWrite(sourceOpt.ImageUrl, targetTenantId),
+                    DisplayOrder = sourceOpt.DisplayOrder
+                });
+
+                if (globalQuestion.CorrectAnswerId == sourceOpt.Id)
+                {
+                    clonedCorrectAnswerId = clonedOptId;
+                }
+            }
+
+            var clonedQuestion = new Question
+            {
+                Id = clonedQuestionId,
+                TenantId = targetTenantId,
+                ParentGlobalQuestionId = globalQuestion.Id,
+                IsDeletedOverride = false,
+                Category = globalQuestion.Category,
+                SubTopic = globalQuestion.SubTopic,
+                Difficulty = globalQuestion.Difficulty,
+                QuestionText = globalQuestion.QuestionText,
+                ImageUrls = _mediaUrlService.NormalizeAndValidateForWrite(globalQuestion.ImageUrls, targetTenantId),
+                CorrectAnswerId = clonedCorrectAnswerId ?? clonedOptions.FirstOrDefault()?.Id,
+                Explanation = globalQuestion.Explanation,
+                LockOptionOrder = globalQuestion.LockOptionOrder,
+                Status = globalQuestion.Status,
+                Options = clonedOptions
+            };
+
+            _context.Questions.Add(clonedQuestion);
+            return clonedQuestion;
         }
 
         public async Task<QuestionResponseDto?> UpdateQuestionAsync(Guid questionId, QuestionCreateDto dto)
         {
-            var question = await _context.Questions
-                .Include(q => q.Options)
-                .FirstOrDefaultAsync(q => q.Id == questionId);
-
+            var question = await ResolveWritableQuestionOrCloneAsync(questionId);
             if (question == null) return null;
 
             question.Category = dto.Category;
             question.SubTopic = dto.SubTopic;
             question.Difficulty = (Difficulty)dto.Difficulty;
             question.QuestionText = dto.QuestionText;
-            question.ImageUrls = (dto.ImageUrls ?? new List<string>())
-                .Where(u => !string.IsNullOrWhiteSpace(u))
-                .Select(u => u.Trim())
-                .ToList();
+            question.ImageUrls = _mediaUrlService.NormalizeAndValidateForWrite(dto.ImageUrls, question.TenantId);
             question.Explanation = dto.Explanation;
 
             var optionInputs = ResolveOptionInputs(dto);
@@ -238,7 +370,7 @@ namespace AptitudeTest.Infrastructure.Services
             {
                 var opt = existingOptions[i];
                 opt.OptionText = optionInputs[i].OptionText;
-                opt.ImageUrl = optionInputs[i].ImageUrl;
+                opt.ImageUrl = _mediaUrlService.NormalizeAndValidateForWrite(optionInputs[i].ImageUrl, question.TenantId);
                 opt.DisplayOrder = i + 1;
 
                 if (i == dto.CorrectOptionIndex)
@@ -268,7 +400,7 @@ namespace AptitudeTest.Infrastructure.Services
                         Id = Guid.NewGuid(),
                         QuestionId = question.Id,
                         OptionText = optionInputs[i].OptionText,
-                        ImageUrl = optionInputs[i].ImageUrl,
+                        ImageUrl = _mediaUrlService.NormalizeAndValidateForWrite(optionInputs[i].ImageUrl, question.TenantId),
                         DisplayOrder = i + 1,
                         TenantId = question.TenantId
                     };
@@ -287,53 +419,121 @@ namespace AptitudeTest.Infrastructure.Services
 
             await _context.SaveChangesAsync();
 
-            return _mapper.Map<QuestionResponseDto>(question);
+            return MapQuestionDto(question);
         }
 
         public async Task<QuestionResponseDto?> ToggleQuestionStatusAsync(Guid questionId)
         {
-            var question = await _context.Questions
-                .Include(q => q.Options.OrderBy(o => o.DisplayOrder))
-                .FirstOrDefaultAsync(q => q.Id == questionId);
-
+            var question = await ResolveWritableQuestionOrCloneAsync(questionId);
             if (question == null) return null;
 
             question.Status = !question.Status;
             await _context.SaveChangesAsync();
 
-            return _mapper.Map<QuestionResponseDto>(question);
+            return MapQuestionDto(question);
         }
 
         public async Task<(bool Success, string Message)> DeleteQuestionAsync(Guid questionId)
         {
-            var question = await _context.Questions
-                .Include(q => q.Options)
-                .FirstOrDefaultAsync(q => q.Id == questionId);
+            var targetTenantId = ResolveMutationTargetTenantId();
 
-            if (question == null)
+            if (_tenantService.Mode == TenantResolutionMode.PlatformBypass)
+            {
+                var globalQuestion = await _context.Questions
+                    .Include(q => q.Options)
+                    .FirstOrDefaultAsync(q => q.Id == questionId && q.TenantId == AppRoles.GlobalTenantId);
+
+                if (globalQuestion == null)
+                {
+                    return (false, "Question not found.");
+                }
+
+                bool isUsedInTests = await _context.TestQuestions
+                    .IgnoreQueryFilters()
+                    .AnyAsync(tq => tq.QuestionId == questionId);
+                if (isUsedInTests)
+                {
+                    // Soft-delete to preserve candidate assessment history across all organizations
+                    globalQuestion.Status = false;
+                    await _context.SaveChangesAsync();
+                    return (true, "Question was assigned in tests and has been archived (soft-deleted) to protect exam history.");
+                }
+
+                _context.QuestionOptions.RemoveRange(globalQuestion.Options);
+                _context.Questions.Remove(globalQuestion);
+                await _context.SaveChangesAsync();
+                return (true, "Question permanently deleted from the global question bank.");
+            }
+
+            // Scoped mode (TenantAdmin): handle tenant custom questions vs global/overridden questions cleanly
+            var ownQuestion = await _context.Questions
+                .Include(q => q.Options)
+                .FirstOrDefaultAsync(q =>
+                    q.TenantId == targetTenantId &&
+                    (q.Id == questionId || q.ParentGlobalQuestionId == questionId));
+
+            if (ownQuestion != null)
+            {
+                if (ownQuestion.ParentGlobalQuestionId.HasValue)
+                {
+                    ownQuestion.IsDeletedOverride = true;
+                    ownQuestion.Status = false;
+                    await _context.SaveChangesAsync();
+                    return (true, "Question removed from your organization's question bank (other organizations remain unaffected).");
+                }
+
+                bool isUsedInTenantTests = await _context.TestQuestions
+                    .AnyAsync(tq => tq.QuestionId == ownQuestion.Id);
+                if (isUsedInTenantTests)
+                {
+                    ownQuestion.Status = false;
+                    await _context.SaveChangesAsync();
+                    return (true, "Question was assigned in tests and has been archived (soft-deleted) for your organization.");
+                }
+
+                _context.QuestionOptions.RemoveRange(ownQuestion.Options);
+                _context.Questions.Remove(ownQuestion);
+                await _context.SaveChangesAsync();
+                return (true, "Question permanently deleted from your organization's question bank.");
+            }
+
+            var sourceGlobal = await _context.Questions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(q =>
+                    q.Id == questionId &&
+                    q.TenantId == AppRoles.GlobalTenantId &&
+                    !q.IsDeletedOverride);
+
+            if (sourceGlobal == null)
             {
                 return (false, "Question not found.");
             }
 
-            bool isUsedInTests = await _context.TestQuestions.AnyAsync(tq => tq.QuestionId == questionId);
-            if (isUsedInTests)
+            // Record a tenant tombstone override so this global question is hidden only inside this tenant
+            var tombstone = new Question
             {
-                // Soft-delete to preserve candidate assessment history
-                question.Status = false;
-                await _context.SaveChangesAsync();
-                return (true, "Question was assigned in tests and has been archived (soft-deleted) to protect exam history.");
-            }
+                Id = Guid.NewGuid(),
+                TenantId = targetTenantId,
+                ParentGlobalQuestionId = sourceGlobal.Id,
+                IsDeletedOverride = true,
+                Category = sourceGlobal.Category,
+                SubTopic = sourceGlobal.SubTopic,
+                Difficulty = sourceGlobal.Difficulty,
+                QuestionText = sourceGlobal.QuestionText,
+                LockOptionOrder = sourceGlobal.LockOptionOrder,
+                Status = false
+            };
 
-            _context.QuestionOptions.RemoveRange(question.Options);
-            _context.Questions.Remove(question);
+            _context.Questions.Add(tombstone);
             await _context.SaveChangesAsync();
-            return (true, "Question permanently deleted from the question bank.");
+            return (true, "Question removed from your organization's question bank (other organizations remain unaffected).");
         }
 
         public const int MaxOptionCount = 5;
 
         public async Task<BulkQuestionUploadResultDto> BulkUploadQuestionsAsync(Stream fileStream, string fileName)
         {
+            var targetTenantId = ResolveMutationTargetTenantId();
             var errors = new List<string>();
             var rowErrors = new List<BulkUploadRowErrorDto>();
             var validQuestions = new List<Question>();
@@ -485,9 +685,9 @@ namespace AptitudeTest.Infrastructure.Services
                 };
             }
 
-            // Pre-load existing active question texts for duplicate detection within current tenant
+            // Pre-load existing active question texts visible to this scope to prevent duplicates
             var existingQuestionTexts = new HashSet<string>(
-                await _context.Questions.Where(q => q.Status).Select(q => q.QuestionText.Trim()).ToListAsync(),
+                await _context.GetEffectiveQuestions().Where(q => q.Status).Select(q => q.QuestionText.Trim()).ToListAsync(),
                 StringComparer.OrdinalIgnoreCase);
 
             var batchSeenQuestionTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -663,33 +863,65 @@ namespace AptitudeTest.Infrastructure.Services
 
                 // 8. Construct Entities
                 var qId = Guid.NewGuid();
+                string? normalizedQuestionImage = null;
+                try
+                {
+                    normalizedQuestionImage = string.IsNullOrWhiteSpace(qImageUrl)
+                        ? null
+                        : _mediaUrlService.NormalizeAndValidateForWrite(qImageUrl, targetTenantId);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    AddRowError("ImageUrl", ex.Message);
+                    continue;
+                }
+
                 var optIds = new List<Guid>();
                 var questionOptions = new List<QuestionOption>();
+                bool mediaError = false;
 
                 for (int i = 0; i < filledOptions.Count; i++)
                 {
                     char optLetter = (char)('a' + i);
                     var optImgVal = GetVal($"option{optLetter}image", $"option{optLetter}_image", $"image{optLetter}");
+                    string? normalizedOptImg = null;
+                    if (!string.IsNullOrWhiteSpace(optImgVal))
+                    {
+                        try
+                        {
+                            normalizedOptImg = _mediaUrlService.NormalizeAndValidateForWrite(optImgVal, targetTenantId);
+                        }
+                        catch (UnauthorizedAccessException ex)
+                        {
+                            AddRowError($"Option{char.ToUpperInvariant(optLetter)}Image", ex.Message);
+                            mediaError = true;
+                            break;
+                        }
+                    }
+
                     var optId = Guid.NewGuid();
                     optIds.Add(optId);
                     questionOptions.Add(new QuestionOption
                     {
                         Id = optId,
+                        TenantId = targetTenantId,
                         QuestionId = qId,
                         OptionText = filledOptions[i],
                         DisplayOrder = i + 1,
-                        ImageUrl = string.IsNullOrWhiteSpace(optImgVal) ? null : optImgVal
+                        ImageUrl = normalizedOptImg
                     });
                 }
+                if (mediaError) continue;
 
                 var question = new Question
                 {
                     Id = qId,
+                    TenantId = targetTenantId,
                     Category = string.IsNullOrWhiteSpace(catStr) ? "Quantitative Aptitude" : catStr,
                     SubTopic = string.IsNullOrWhiteSpace(subTopicStr) ? "General" : subTopicStr,
                     Difficulty = difficulty,
                     QuestionText = qText,
-                    ImageUrls = string.IsNullOrWhiteSpace(qImageUrl) ? new List<string>() : new List<string> { qImageUrl.Trim() },
+                    ImageUrls = string.IsNullOrWhiteSpace(normalizedQuestionImage) ? new List<string>() : new List<string> { normalizedQuestionImage },
                     CorrectAnswerId = optIds[correctIndex],
                     Explanation = explanation,
                     Status = true,
@@ -803,9 +1035,11 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<List<CurriculumCategoryDto>> GetCurriculumAsync()
         {
-            var raw = await _context.Questions
-                .IgnoreQueryFilters()
-                .Where(q => q.Status && !string.IsNullOrWhiteSpace(q.SubTopic))
+            var baseQuery = _context.GetEffectiveQuestions()
+                .AsNoTracking()
+                .Where(q => q.Status && !string.IsNullOrWhiteSpace(q.SubTopic));
+
+            var raw = await baseQuery
                 .Select(q => new
                 {
                     Category = string.IsNullOrWhiteSpace(q.Category) ? "General Aptitude" : q.Category.Trim(),

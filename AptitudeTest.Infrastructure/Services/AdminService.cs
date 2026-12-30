@@ -1,26 +1,24 @@
 using AptitudeTest.Domain.Entities;
 using AptitudeTest.Infrastructure.Data;
+using AptitudeTest.Infrastructure.Helpers;
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.DTOs;
 using AptitudeTest.Shared.Enums;
 using AptitudeTest.Shared.Interfaces;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace AptitudeTest.Infrastructure.Services
 {
     public class AdminService : IAdminService
     {
-        private readonly UserManager<User> _userManager;
         private readonly AptitudeTestDbContext _context;
 
-        public AdminService(UserManager<User> userManager, AptitudeTestDbContext context)
+        public AdminService(AptitudeTestDbContext context)
         {
-            _userManager = userManager;
             _context = context;
         }
 
@@ -41,66 +39,65 @@ namespace AptitudeTest.Infrastructure.Services
 
         public async Task<List<CandidateSummaryDto>> GetCandidatesAsync()
         {
-            // We bypass the Tenant filter here to allow the Admin to see candidates across all tenants for assignment
-            var candidates = await _context.Users
-                .IgnoreQueryFilters()
-                .ToListAsync();
+            // Strictly scoped to active tenant by EF query filters and SQL RLS
+            var candidateRoleId = await _context.Roles
+                .AsNoTracking()
+                .Where(r => r.Name == AppRoles.Candidate)
+                .Select(r => (Guid?)r.Id)
+                .FirstOrDefaultAsync();
 
-            // We filter candidates by checking UserRoles manually since IgnoreQueryFilters() with UserManager is tricky
-            var candidateRole = await _context.Roles.FirstOrDefaultAsync(r => r.Name == "Candidate");
-            if (candidateRole != null)
+            var candidatesQuery = _context.Users.AsNoTracking();
+            if (candidateRoleId.HasValue)
             {
-                var candidateUserIds = await _context.UserRoles
-                    .Where(ur => ur.RoleId == candidateRole.Id)
-                    .Select(ur => ur.UserId)
-                    .ToListAsync();
-                
-                candidates = candidates.Where(c => candidateUserIds.Contains(c.Id)).ToList();
+                candidatesQuery = from u in _context.Users.AsNoTracking()
+                                  join ur in _context.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+                                  where ur.RoleId == candidateRoleId.Value
+                                  select u;
             }
+
+            var candidates = await candidatesQuery
+                .OrderBy(c => c.Email)
+                .ToListAsync();
 
             var candidateIds = candidates.Select(c => c.Id).ToList();
 
-            var profiles = await _context.CandidateProfiles
-                .IgnoreQueryFilters()
-                .Where(p => candidateIds.Contains(p.UserId))
-                .ToDictionaryAsync(p => p.UserId);
+            var profiles = candidateIds.Any()
+                ? await _context.CandidateProfiles
+                    .AsNoTracking()
+                    .Where(p => candidateIds.Contains(p.UserId))
+                    .ToDictionaryAsync(p => p.UserId)
+                : new Dictionary<Guid, CandidateProfile>();
 
             return candidates.Select(c => new CandidateSummaryDto
             {
                 UserId = c.Id,
                 DisplayName = GetDisplayName(c),
                 Email = c.Email ?? c.UserName ?? "candidate@test.com",
-                Level = profiles.ContainsKey(c.Id) ? profiles[c.Id].Level.ToString() : "Beginner",
-                TenantId = string.IsNullOrEmpty(c.TenantId) ? "Unknown Tenant" : c.TenantId
+                Level = profiles.TryGetValue(c.Id, out var profile) ? profile.Level.ToString() : "Beginner",
+                TenantId = c.TenantId
             }).ToList();
         }
 
         public async Task<List<UserSummaryDto>> GetAllUsersAsync()
         {
-            var users = await _context.Users
-                .IgnoreQueryFilters()
-                .OrderBy(u => u.Email)
-                .ToListAsync();
+            // Join in SQL inside the tenant filter; exclude SuperAdmin accounts from tenant directory views
+            var rows = await (from u in _context.Users.AsNoTracking()
+                              join ur in _context.UserRoles.AsNoTracking() on u.Id equals ur.UserId into urJoin
+                              from ur in urJoin.DefaultIfEmpty()
+                              join r in _context.Roles.AsNoTracking() on ur.RoleId equals r.Id into rJoin
+                              from r in rJoin.DefaultIfEmpty()
+                              where r == null || r.Name != AppRoles.SuperAdmin
+                              orderby u.Email
+                              select new UserSummaryDto
+                              {
+                                  UserId = u.Id,
+                                  Email = u.Email ?? string.Empty,
+                                  Role = r != null && !string.IsNullOrEmpty(r.Name) ? r.Name : AppRoles.Candidate,
+                                  TenantId = u.TenantId
+                              })
+                              .ToListAsync();
 
-            var userRoles = await _context.UserRoles.ToListAsync();
-            var roles = await _context.Roles.ToDictionaryAsync(r => r.Id, r => r.Name);
-
-            var result = new List<UserSummaryDto>();
-            foreach (var user in users)
-            {
-                var roleId = userRoles.FirstOrDefault(ur => ur.UserId == user.Id)?.RoleId;
-                var roleName = (roleId != null && roles.ContainsKey(roleId.Value)) ? roles[roleId.Value] : "Candidate";
-
-                result.Add(new UserSummaryDto
-                {
-                    UserId = user.Id,
-                    Email = user.Email ?? string.Empty,
-                    Role = roleName,
-                    TenantId = string.IsNullOrEmpty(user.TenantId) ? "DefaultTenant" : user.TenantId
-                });
-            }
-
-            return result;
+            return rows;
         }
 
         public async Task<PagedUsersResponseDto> GetUsersPagedAsync(
@@ -112,30 +109,34 @@ namespace AptitudeTest.Infrastructure.Services
             if (page < 1) page = 1;
             if (pageSize < 1) pageSize = 10;
 
-            var adminRole = await _context.Roles
+            var roles = await _context.Roles
                 .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.Name == "Admin");
+                .Where(r => r.Name == AppRoles.TenantAdmin || r.Name == AppRoles.Candidate)
+                .Select(r => new { r.Id, r.Name })
+                .ToListAsync();
 
-            var adminRoleId = adminRole?.Id;
+            var tenantAdminRoleId = roles.FirstOrDefault(r => r.Name == AppRoles.TenantAdmin)?.Id;
+            var candidateRoleId = roles.FirstOrDefault(r => r.Name == AppRoles.Candidate)?.Id;
 
-            var adminUserIdsQuery = _context.UserRoles
-                .AsNoTracking()
-                .Where(ur => adminRoleId != null && ur.RoleId == adminRoleId.Value)
-                .Select(ur => ur.UserId);
+            var scopedUsers = _context.Users.AsNoTracking();
 
-            var baseUsers = _context.Users
-                .AsNoTracking()
-                .IgnoreQueryFilters();
+            var adminUsersQuery = from u in scopedUsers
+                                  join ur in _context.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+                                  where tenantAdminRoleId.HasValue && ur.RoleId == tenantAdminRoleId.Value
+                                  select u;
 
-            var totalCount = await baseUsers.CountAsync();
-            var adminCount = await baseUsers.CountAsync(u => adminUserIdsQuery.Contains(u.Id));
-            var candidateCount = totalCount - adminCount;
+            var candidateUsersQuery = from u in scopedUsers
+                                      join ur in _context.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+                                      where candidateRoleId.HasValue && ur.RoleId == candidateRoleId.Value
+                                      select u;
 
-            bool isAdminRole = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase);
+            var adminCount = await adminUsersQuery.CountAsync();
+            var candidateCount = await candidateUsersQuery.CountAsync();
 
-            var query = isAdminRole
-                ? baseUsers.Where(u => adminUserIdsQuery.Contains(u.Id))
-                : baseUsers.Where(u => !adminUserIdsQuery.Contains(u.Id));
+            bool isAdminRole = string.Equals(role, AppRoles.TenantAdmin, StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase);
+
+            var query = isAdminRole ? adminUsersQuery : candidateUsersQuery;
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -153,8 +154,8 @@ namespace AptitudeTest.Infrastructure.Services
                 {
                     UserId = u.Id,
                     Email = u.Email ?? string.Empty,
-                    Role = isAdminRole ? "Admin" : "Candidate",
-                    TenantId = string.IsNullOrEmpty(u.TenantId) ? "DefaultTenant" : u.TenantId
+                    Role = isAdminRole ? AppRoles.TenantAdmin : AppRoles.Candidate,
+                    TenantId = u.TenantId
                 })
                 .ToListAsync();
 
@@ -167,33 +168,6 @@ namespace AptitudeTest.Infrastructure.Services
             };
         }
 
-        private static string ParseTopicsTitle(string? topicsJson)
-        {
-            if (string.IsNullOrWhiteSpace(topicsJson)) return "General Aptitude Assessment";
-            try
-            {
-                var list = JsonSerializer.Deserialize<List<string>>(topicsJson);
-                if (list != null && list.Any())
-                {
-                    return string.Join(", ", list);
-                }
-            }
-            catch { }
-            return topicsJson;
-        }
-
-        private static List<string> ParseTopicsList(string? topicsJson)
-        {
-            if (string.IsNullOrWhiteSpace(topicsJson)) return new List<string> { "General Aptitude" };
-            try
-            {
-                var list = JsonSerializer.Deserialize<List<string>>(topicsJson);
-                if (list != null && list.Any()) return list;
-            }
-            catch { }
-            return new List<string> { topicsJson };
-        }
-
         private static bool IsTestAttempted(TestStatus status, bool integrityDisqualified, decimal? percentageScore) =>
             status == TestStatus.Completed || integrityDisqualified || percentageScore.HasValue;
 
@@ -202,7 +176,6 @@ namespace AptitudeTest.Infrastructure.Services
             var result = new AdminDashboardActivityDto();
 
             var testSummaries = await _context.Tests
-                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Select(t => new
                 {
@@ -228,7 +201,6 @@ namespace AptitudeTest.Infrastructure.Services
             }
 
             var topProfiles = await _context.CandidateProfiles
-                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(p => p.User)
                 .OrderByDescending(p => p.Points)
@@ -241,7 +213,6 @@ namespace AptitudeTest.Infrastructure.Services
                 .ToDictionary(g => g.Key, g => g.ToList());
 
             var unstartedConfigsByCandidate = await _context.TestConfigurations
-                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(tc => tc.GeneratedTestId == null)
                 .GroupBy(tc => tc.CandidateUserId)
@@ -308,8 +279,16 @@ namespace AptitudeTest.Infrastructure.Services
         {
             var safePageSize = Math.Clamp(pageSize, 1, 50);
 
+            bool candidateInScope = await _context.CandidateProfiles
+                .AsNoTracking()
+                .AnyAsync(c => c.UserId == candidateUserId);
+
+            if (!candidateInScope)
+            {
+                throw new UnauthorizedAccessException("Candidate does not exist in your organization.");
+            }
+
             var testKeys = await _context.Tests
-                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(t => t.UserId == candidateUserId)
                 .Select(t => new
@@ -321,7 +300,6 @@ namespace AptitudeTest.Infrastructure.Services
                 .ToListAsync();
 
             var configKeys = await _context.TestConfigurations
-                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(tc => tc.CandidateUserId == candidateUserId && tc.GeneratedTestId == null)
                 .Select(tc => new
@@ -363,7 +341,6 @@ namespace AptitudeTest.Infrastructure.Services
 
             var testsById = testIds.Any()
                 ? await _context.Tests
-                    .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(t => testIds.Contains(t.Id))
                     .ToDictionaryAsync(t => t.Id)
@@ -371,11 +348,12 @@ namespace AptitudeTest.Infrastructure.Services
 
             var configsById = configIds.Any()
                 ? await _context.TestConfigurations
-                    .IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(tc => configIds.Contains(tc.Id))
                     .ToDictionaryAsync(tc => tc.Id)
                 : new Dictionary<Guid, TestConfiguration>();
+
+            var topicLookup = await TopicDisplayHelper.LoadTopicLookupAsync(_context, testIds);
 
             var items = new List<CandidateTestRecordDto>(pageSlice.Count);
             foreach (var entry in pageSlice)
@@ -386,12 +364,13 @@ namespace AptitudeTest.Infrastructure.Services
                     string status = isAttempted
                         ? (t.IntegrityDisqualified ? "Disqualified" : "Attempted")
                         : (t.Status == TestStatus.InProgress ? "In Progress" : "Unattempted");
+                    var resolvedTopics = TopicDisplayHelper.ResolveTopics(topicLookup, t.Id, t.QuestionsPerTopic, t.TopicsIncluded);
 
                     items.Add(new CandidateTestRecordDto
                     {
                         TestId = t.Id,
-                        Title = ParseTopicsTitle(t.TopicsIncluded),
-                        Topics = ParseTopicsList(t.TopicsIncluded),
+                        Title = string.Join(", ", resolvedTopics),
+                        Topics = resolvedTopics,
                         Status = status,
                         IsAttempted = isAttempted,
                         OverallScore = t.OverallScore,
@@ -410,11 +389,13 @@ namespace AptitudeTest.Infrastructure.Services
                 }
                 else if (entry.IsConfig && configsById.TryGetValue(entry.Id, out var tc))
                 {
+                    var resolvedTopics = TopicDisplayHelper.ResolveTopics(topicLookup, null, tc.CategoryCountsJson, tc.TopicsJson);
+
                     items.Add(new CandidateTestRecordDto
                     {
                         TestId = tc.Id,
-                        Title = ParseTopicsTitle(tc.TopicsJson),
-                        Topics = ParseTopicsList(tc.TopicsJson),
+                        Title = string.Join(", ", resolvedTopics),
+                        Topics = resolvedTopics,
                         Status = "Unattempted",
                         IsAttempted = false,
                         OverallScore = null,

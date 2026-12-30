@@ -1,9 +1,11 @@
 @page "/test/{TestId:guid}/review"
 @layout AptitudeTest.UI.Layout.EmptyLayout
+@using AptitudeTest.Shared.Constants
 @using AptitudeTest.Shared.DTOs
 @inject HttpClient Http
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
+@attribute [Authorize(Roles = $"{AppRoles.Candidate},{AppRoles.TenantAdmin}")]
 
 <PageTitle>Assessment Review - EduAptitude</PageTitle>
 
@@ -304,7 +306,7 @@ else if (review != null && currentQuestion != null)
                                                 {
                                                     <span class="text-[11px] font-bold text-rose-800 bg-rose-100 border border-rose-200 px-2.5 py-0.5 rounded-full flex items-center space-x-1">
                                                         <i class="ph-fill ph-x-circle text-rose-600"></i>
-                                                        <span>Your Pick</span>
+                                                        <span>Selected Option</span>
                                                     </span>
                                                 }
                                                 @if (hasOptImg)
@@ -362,7 +364,7 @@ else if (review != null && currentQuestion != null)
                                             {
                                                 <span class="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-3 py-1 rounded-full flex items-center space-x-1">
                                                     <i class="ph-fill ph-check-circle text-emerald-600"></i>
-                                                    <span>Your Answer (Correct)</span>
+                                                    <span>Selected Option (Correct)</span>
                                                 </span>
                                             }
                                             else if (isCorrect && !isSelected)
@@ -376,7 +378,7 @@ else if (review != null && currentQuestion != null)
                                             {
                                                 <span class="text-xs font-bold text-rose-800 bg-rose-100 border border-rose-200 px-3 py-1 rounded-full flex items-center space-x-1">
                                                     <i class="ph-fill ph-x-circle text-rose-600"></i>
-                                                    <span>Your Answer (Incorrect)</span>
+                                                    <span>Selected Option (Incorrect)</span>
                                                 </span>
                                             }
                                         </div>

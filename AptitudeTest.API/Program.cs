@@ -1,44 +1,61 @@
+using AptitudeTest.API.Middleware;
+using AptitudeTest.Domain.Entities;
+using AptitudeTest.Infrastructure.Data;
+using AptitudeTest.Infrastructure.Services;
+using AptitudeTest.Shared.Constants;
+using AptitudeTest.Shared.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 
-using AptitudeTest.Infrastructure.Data;
-using AptitudeTest.Domain.Entities;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Identity;
 var builder = WebApplication.CreateBuilder(args);
 
-// Add DbContext
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<TenantCommandInterceptor>();
 
+// Add DbContext with SQL Server RLS Session Context Interceptor
+builder.Services.AddDbContext<AptitudeTestDbContext>((sp, options) =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("TestConnection"))
+           .AddInterceptors(sp.GetRequiredService<TenantCommandInterceptor>()));
 
-builder.Services.AddDbContext<AptitudeTestDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("TestConnection")));
-
-// Add Identity
-builder.Services.AddIdentity<User, IdentityRole<Guid>>()
+// Add Identity and enforce globally unique email/username across all organizations (bypassing RLS during check)
+builder.Services.AddIdentity<User, IdentityRole<Guid>>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+    })
     .AddEntityFrameworkStores<AptitudeTestDbContext>()
     .AddDefaultTokenProviders();
+
+builder.Services.RemoveAll<IUserValidator<User>>();
+builder.Services.AddScoped<IUserValidator<User>, GlobalUniqueUserValidator>();
 
 // Add services to the container.
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowBlazorWasm",
-        builder => builder
+        policy => policy
             .SetIsOriginAllowed(_ => true) // Allows localhost dev, IIS port 80/5000/5170, and custom domains
             .AllowAnyMethod()
             .AllowAnyHeader()
             .AllowCredentials());
 });
 builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AptitudeTest.API.Controllers.MappingProfile>());
+
 // Register Application Services
-builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAuthService, AptitudeTest.Infrastructure.Services.AuthService>();
-builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IQuestionService, AptitudeTest.Infrastructure.Services.QuestionService>();
-builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITestService, AptitudeTest.Infrastructure.Services.TestService>();
-builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IDashboardService, AptitudeTest.Infrastructure.Services.DashboardService>();
-builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.IAdminService, AptitudeTest.Infrastructure.Services.AdminService>();
-builder.Services.AddSingleton<AptitudeTest.Shared.Interfaces.IFileStorageService, AptitudeTest.Infrastructure.Services.LocalFileStorageService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IQuestionService, QuestionService>();
+builder.Services.AddScoped<ITestService, TestService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<ISuperAdminService, SuperAdminService>();
+builder.Services.AddScoped<ITenantLookupService, TenantLookupService>();
+builder.Services.AddSingleton<IMediaUrlService, MediaUrlService>();
+builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<AptitudeTest.Shared.Interfaces.ITenantService, AptitudeTest.Infrastructure.Services.TenantService>();
+builder.Services.AddScoped<ITenantService, TenantService>();
 
 builder.Services.AddAuthentication(options =>
 {
@@ -55,8 +72,20 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
         ValidAudience = builder.Configuration["Jwt:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]))
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
     };
+});
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(AppPolicies.RequireSuperAdmin, policy =>
+        policy.RequireRole(AppRoles.SuperAdmin));
+
+    options.AddPolicy(AppPolicies.RequireTenantAdmin, policy =>
+        policy.RequireRole(AppRoles.TenantAdmin));
+
+    options.AddPolicy(AppPolicies.RequireTenantAdminOrAbove, policy =>
+        policy.RequireRole(AppRoles.TenantAdmin, AppRoles.SuperAdmin));
 });
 
 builder.Services.AddControllers();
@@ -78,36 +107,21 @@ if (app.Configuration.GetValue<bool>("EnableHttpsRedirection", false))
 
 app.UseCors("AllowBlazorWasm");
 
-// Serve uploaded images from persistent folder outside publish\
+// Ensure persistent tenant-isolated upload directory exists (served ONLY via HMAC-signed /api/uploads/file)
 var uploadRootPath = app.Configuration["Storage:UploadRootPath"]
     ?? Path.Combine(app.Environment.ContentRootPath, "Uploads");
-Directory.CreateDirectory(Path.Combine(uploadRootPath, "images"));
-app.UseStaticFiles(new StaticFileOptions
-{
-    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadRootPath),
-    RequestPath = "/uploads"
-});
+Directory.CreateDirectory(Path.Combine(uploadRootPath, "tenants", "global", "images"));
 
 app.UseAuthentication();
+app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
 
-
-// Seed Data
+// Seed Data (skips gracefully during EF design-time before new tables exist)
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
-    await AptitudeTest.Infrastructure.Data.DbInitializer.SeedRolesAndUsersAsync(services);
+    await DbInitializer.SeedRolesAndUsersAsync(services);
 }
 app.Run();
-
-
-
-
-
-
-
-
-
-

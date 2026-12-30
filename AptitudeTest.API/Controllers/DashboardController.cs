@@ -1,3 +1,4 @@
+using AptitudeTest.Shared.Constants;
 using AptitudeTest.Shared.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,7 @@ namespace AptitudeTest.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize]
+    [Authorize(Roles = AppRoles.Candidate)]
     public class DashboardController : ControllerBase
     {
         private readonly IDashboardService _dashboardService;

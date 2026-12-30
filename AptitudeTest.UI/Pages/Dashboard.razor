@@ -1,10 +1,12 @@
 @page "/dashboard"
+@using AptitudeTest.Shared.Constants
 @using AptitudeTest.Shared.DTOs
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthStateProvider
-@attribute [Authorize]
+@inject UserProfileStateService ProfileState
+@attribute [Authorize(Roles = $"{AppRoles.Candidate},{AppRoles.TenantAdmin}")]
 
 <PageTitle>Dashboard - EduAptitude</PageTitle>
 
@@ -21,9 +23,11 @@
         <!-- Admin Dashboard Header -->
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
             <div>
-                <h1 class="text-2xl font-bold text-slate-900">Candidate Leaderboard & Rankings</h1>
+                <h1 class="text-2xl font-bold text-slate-900">
+                    @ProfileState.TenantName — Candidate Leaderboard &amp; Rankings
+                </h1>
                 <p class="text-slate-500 text-sm mt-1">
-                    Ranked strictly by points. Click any candidate card to view their complete assessment history with status and score breakdown.
+                    Scoped strictly to your organization's candidates. Click any candidate card to view their complete assessment history.
                 </p>
             </div>
             <div class="flex items-center space-x-3">
@@ -546,9 +550,12 @@
                                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                                         <div>
                                             <h4 class="text-base font-bold text-slate-900">@test.Title</h4>
-                                            <p class="text-xs text-slate-500 mt-0.5">
-                                                @(test.Topics.Any() ? string.Join(" • ", test.Topics) : "General Assessment")
-                                            </p>
+                                            @if (test.Topics.Any() && !string.Equals(string.Join(", ", test.Topics), test.Title, StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <p class="text-xs text-slate-500 mt-0.5">
+                                                    @string.Join(" • ", test.Topics)
+                                                </p>
+                                            }
                                         </div>
 
                                         <div>
@@ -1575,7 +1582,7 @@ else
         {
             var authState = await AuthStateProvider.GetAuthenticationStateAsync();
             var user = authState.User;
-            isAdmin = user.IsInRole("Admin");
+            isAdmin = user.IsInRole(AppRoles.TenantAdmin);
 
             if (isAdmin)
             {
